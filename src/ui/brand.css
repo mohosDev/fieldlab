@@ -152,7 +152,7 @@ h2 { margin: 0 0 14px; font-size: 24px; } h3 { margin: 0 0 10px; font-size: 17px
 .pill { font: 600 11px var(--sans); background: var(--lime); color: var(--ink); padding: 2px 8px; }
 .pill.rec { background: var(--red); color: var(--paper); }
 .devscreen dl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 0 0 10px; }
-.devscreen dt { font-size: 10px; color: #aaa; } .devscreen dd { margin: 0; font: 500 14px var(--mono); direction: ltr; text-align: start; }
+.devscreen dt { font-size: 11px; color: #bdbdbd; } .devscreen dd { margin: 0; font: 500 14px var(--mono); direction: ltr; text-align: start; }
 .track { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .meter { flex: 1; height: 8px; border: 1.5px solid var(--paper); } .meter i { display: block; height: 100%; background: var(--lime); width: 0; }
 .imubox { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); padding: 14px 20px; text-align: center; min-width: 260px; }
