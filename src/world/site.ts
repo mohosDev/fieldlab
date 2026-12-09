@@ -29,8 +29,13 @@ const look: Record<string, THREE.MeshStandardMaterialParameters> = {
   target: { color: 0xffffff, roughness: 0.9 },
 };
 
-export function buildSite() {
+/** A door the operator can open (E). Closed doors block walking and the laser; open ones do neither. */
+/** axis 'z': the door sits in a wall of constant z (spans x a0…a1); axis 'x': wall of constant x (spans z). */
+export interface Door { name: string; axis: 'x' | 'z'; c: number; a0: number; a1: number; h: number; open: boolean; pivot: THREE.Object3D }
+
+export function buildSite(world = 'villa') {
   const site = new THREE.Group();
+  const doors: Door[] = []; site.userData.doors = doors;
   const mats: Record<string, THREE.Material> = {};
   for (const k of Object.keys(MATERIALS)) mats[k] = new THREE.MeshStandardMaterial(look[k]);
   (mats.grass as THREE.MeshStandardMaterial).map = tex('leafy_grass', 40);
@@ -47,6 +52,17 @@ export function buildSite() {
   };
   const box = (w: number, h: number, d: number, mat: string, x: number, y: number, z: number, ry = 0) =>
     add(new THREE.BoxGeometry(w, h, d), mat, x, y + h / 2, z, ry);
+
+  const door = (name: string, x: number, z: number, axis: 'x' | 'z' = 'z', w = 1.1, h = 2.2) => {
+    const pivot = new THREE.Group();
+    if (axis === 'z') pivot.position.set(x - w / 2, 0, z); else { pivot.position.set(x, 0, z + w / 2); pivot.rotation.y = Math.PI / 2; }
+    pivot.userData.closedRy = pivot.rotation.y;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05).translate(w / 2, h / 2, 0), mats.wood);
+    leaf.castShadow = true; leaf.userData.dynamic = true; pivot.add(leaf); site.add(pivot);
+    const c = axis === 'z' ? z : x, m = axis === 'z' ? x : z;
+    doors.push({ name, axis, c, a0: m - w / 2, a1: m + w / 2, h, open: false, pivot });
+  };
+  if (world === 'office') { buildOffice(add, box, door); site.updateMatrixWorld(true); return site; }
 
   // ground, driveway, street
   const ground = add(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), 'grass');
@@ -89,8 +105,13 @@ export function buildSite() {
     for (const s of [1, -1]) wallWithOpenings(D - T, [win(0)], (m) => {
       const lx = m.position.x; m.rotation.y = s * Math.PI / 2; m.position.x = s * W / 2; m.position.z = -s * lx;
     }, fy);
-    // floor slab
-    box(W, 0.2, D, floor ? 'wood' : 'tile', 0, fy - 0.05, 0).userData.ground = !floor;
+    // floor slab (upper one has the stairwell hole: x −5.06…−1.56, z −4.5…−3.3)
+    if (!floor) box(W, 0.2, D, 'tile', 0, fy - 0.05, 0).userData.ground = true;
+    else {
+      box(W, 0.2, 7.8, 'wood', 0, fy - 0.05, 0.6).userData.ground = true;
+      box(0.94, 0.2, 1.2, 'wood', -5.53, fy - 0.05, -3.9).userData.ground = true;
+      box(7.56, 0.2, 1.2, 'wood', 2.22, fy - 0.05, -3.9).userData.ground = true;
+    }
   }
   box(W, 0.2, D, 'concrete', 0, 2 * H - 0.1, 0);
   // gable roof
@@ -99,7 +120,8 @@ export function buildSite() {
   add(roofGeo, 'rooftile');
   // interior wall + stairs to make indoor scanning interesting
   box(T, H, 4, 'plaster', 1.5, 0, -2.25);
-  for (let i = 0; i < 12; i++) box(1.0, 0.25 * (i + 1), 0.28, 'wood', -4.8, 0, -3.6 + i * 0.28);
+  for (let i = 0; i < 12; i++) box(0.28, 0.25 * (i + 1), 1.0, 'wood', -1.84 - i * 0.28, 0, -3.85).userData.ground = true;
+  door('الباب الأمامي', 0, D / 2);
   // porch, steps, balcony with metal rail
   box(3, 0.15, 1.6, 'concrete', 0, 0, D / 2 + 0.8);
   box(5, 0.15, 1.5, 'concrete', -3.5, H, D / 2 + 0.75);
@@ -145,7 +167,7 @@ export function bakeForScan(site: THREE.Object3D) {
   const v = new THREE.Vector3();
   site.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.userData.mat) return;
+    if (!m.isMesh || !m.userData.mat || m.userData.dynamic) return;
     const g = m.geometry; const p = g.attributes.position;
     const base = pos.length / 3;
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z); }
@@ -154,4 +176,53 @@ export function bakeForScan(site: THREE.Object3D) {
     for (let i = 0; i < ix.length; i += 3) { idx.push(base + ix[i], base + ix[i + 1], base + ix[i + 2]); triMat.push(id); }
   });
   return { positions: new Float32Array(pos), index: new Uint32Array(idx), triMat: new Uint8Array(triMat), keys };
+}
+
+type Add = (geo: THREE.BufferGeometry, mat: string, x?: number, y?: number, z?: number, ry?: number) => THREE.Mesh;
+type Box = (w: number, h: number, d: number, mat: string, x: number, y: number, z: number, ry?: number) => THREE.Mesh;
+
+/**
+ * Office building: lobby (west) → 50 m plain corridor → two rooms (east). One floor, flat roof.
+ * The corridor is deliberately featureless between x −22 and 18: the classic SLAM degeneracy case.
+ */
+function buildOffice(add: Add, box: Box, door: (name: string, x: number, z: number, axis?: 'x' | 'z') => void) {
+  const H = 3, T = 0.2;
+  add(new THREE.PlaneGeometry(160, 80).rotateX(-Math.PI / 2), 'asphalt').userData.ground = true;
+  box(66, 0.1, 14, 'tile', -2, 0, 0).userData.ground = true;           // building floor
+  box(66, 0.2, 14, 'concrete', -2, H, 0);                              // flat roof slab
+  const wall = (x0: number, z0: number, x1: number, z1: number, gaps: [number, number][] = []) => {
+    // straight wall from (x0,z0) to (x1,z1) with door gaps given as [from,to] along its length
+    const len = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / len, uz = (z1 - z0) / len, ry = Math.atan2(-uz, ux);
+    let c = 0;
+    const seg = (a: number, b: number, y0 = 0, y1 = H) => { if (b - a < 0.01) return; const m = (a + b) / 2; box(b - a, y1 - y0, T, 'plaster', x0 + ux * m, y0, z0 + uz * m, ry); };
+    for (const [a, b] of [...gaps].sort((p, q) => p[0] - q[0])) { seg(c, a); seg(a, b, 2.2, H); c = b; }
+    seg(c, len);
+  };
+  // outer shell x −35…31, z −7…7, entrance at the west face
+  wall(-35, -7, 31, -7); wall(-35, 7, 31, 7); wall(31, -7, 31, 7); wall(-35, -7, -35, 7, [[6.45, 7.55]]);
+  door('مدخل اللوبي', -35, 0, 'x');
+  // lobby/corridor partition at x −25 (corridor mouth 2.4 m), corridor walls z = ±1.3 from x −25 to 22
+  wall(-25, -7, -25, -1.3); wall(-25, 1.3, -25, 7);
+  const officeDoors: [number, number][] = [[-10, -9], [4, 5], [14, 15]];
+  wall(-25, -1.3, 22, -1.3, officeDoors.map(([a, b]) => [a + 25, b + 25]));
+  wall(-25, 1.3, 22, 1.3);
+  // closed office doors on the corridor (flush, plain: still featureless) — static boxes
+  for (const [a, b] of officeDoors) box(b - a, 2.2, 0.05, 'wood', (a + b) / 2, 0, -1.4);
+  // east rooms split by a wall at z = 0, each opening onto the corridor end
+  wall(22, -7, 22, -1.3); wall(22, 1.3, 22, 7);
+  wall(22, 0, 31, 0, [[1, 2.2]]);
+  // lobby furniture + features near the ends only
+  box(2.4, 1.1, 0.8, 'wood', -31, 0, -4);        // reception desk
+  box(0.5, 0.5, 0.5, 'paint', -27, 0, 5.5);      // planter
+  add(new THREE.CylinderGeometry(0.3, 0.3, 1.2, 12).translate(0, 0.6, 0), 'foliage', -27, 0.5, 5.5);
+  for (const z of [-5, 5]) box(0.6, 0.9, 1.8, 'metal', -34.4, 0, z); // cabinets
+  box(0.25, 0.6, 0.18, 'paint', -24.6, 1.0, -0.9);  // fire extinguisher box at corridor mouth
+  box(0.25, 0.6, 0.18, 'paint', 21.6, 1.0, 0.9);
+  // rooms: tables, cabinets, a column
+  for (const [x, z] of [[26, -3.5], [26, 3.5]]) { box(1.6, 0.75, 0.8, 'wood', x, 0, z); box(0.5, 0.9, 0.5, 'dark', x + 1.6, 0, z); }
+  box(0.5, H, 0.5, 'concrete', 29, 0, -5);
+  box(1.8, 2, 0.5, 'metal', 30.5, 0, 4);
+  // outside: a few cars and lamp posts so the start isn't empty
+  for (const [x, z] of [[-41, -6], [-41, 6]]) box(1.8, 1.3, 4.2, 'paint', x, 0, z);
+  for (const z of [-3, 3]) add(new THREE.CylinderGeometry(0.06, 0.06, 4, 8).translate(0, 2, 0), 'metal', -38, 0, z);
 }

@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Mission } from './mission';
+import type { Door } from '../world/site';
 
 export type Screen = 'launcher' | 'newproject' | 'tech' | 'lesson' | 'academy' | 'devices' | 'worlds' | 'briefing' | 'prep' | 'plan' | 'field' | 'transfer' | 'office' | 'report' | 'settings' | 'about';
 
@@ -10,6 +11,7 @@ export interface Ctx {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   site: THREE.Group;
+  doors: Door[];
   surfaces: THREE.Object3D[];      // raycast targets for ground/placement
   walls: MeshBVH;                  // everything you can't walk through
   baked: { positions: Float32Array; index: Uint32Array; triMat: Uint8Array; keys: string[] };

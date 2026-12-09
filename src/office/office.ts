@@ -10,6 +10,7 @@ import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
 import { sfx } from '../ui/audio';
 import { USBS } from '../devices/slam-device';
+import { inArea, type Area } from '../devices/catalog';
 
 // ---------- transfer ----------
 export function enterTransfer(ctx: Ctx) {
@@ -70,7 +71,7 @@ export function enterOffice(ctx: Ctx) {
   const refresh = () => {
     const poses = bestPoses(m), pos = geo.attributes.position as THREE.BufferAttribute, cc = geo.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) {
-      f.cloud.place(i, poses, tmp); pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
+      f.cloud.place(i, poses, tmp); if (m.office.cleaned && f.cloud.dyn[i]) tmp.y = -9999; pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
       if (colorBy === 'intensity') { const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
       else col.setHSL(0.66 - Math.min(1, Math.max(0, tmp.y / 9)) * 0.66, 0.8, 0.5);
       cc.setXYZ(i, col.r, col.g, col.b);
@@ -94,7 +95,8 @@ export function enterOffice(ctx: Ctx) {
 
   orbit?.dispose();
   orbit = new OrbitControls(camera, ctx.renderer.domElement);
-  camera.position.set(25, 30, 30); orbit.target.set(0, 2, 0); orbit.update();
+  const V = m.world.view, cx = (V.x0 + V.x1) / 2, cz = (V.z0 + V.z1) / 2, ext = Math.max(V.x1 - V.x0, V.z1 - V.z0);
+  camera.position.set(cx + ext * 0.5, ext * 0.6, cz + ext * 0.6); orbit.target.set(cx, 2, cz); orbit.update();
   ctx.frame = () => orbit!.update();
 
   // tabs
@@ -121,6 +123,10 @@ export function enterOffice(ctx: Ctx) {
       <div><dt>Loop closures</dt><dd>${f.loops.length}</dd></div><div><dt>Misclosure</dt><dd>${(misclosure(bestPoses(m)) * 100).toFixed(1)} cm</dd></div>`;
   };
   trajStats();
+  const ghosts = f.cloud.dyn.subarray(0, n).reduce((a, v) => a + v, 0);
+  $('cleanTip').hidden = $('ofClean').hidden = !ghosts;
+  // shortcut: removal uses the simulator's knowledge of which returns hit people; real tools detect them by visibility conflicts between passes
+  $('ofClean').onclick = () => { m.office.cleaned = true; refresh(); sfx.success(); ctx.toast(`✓ اتشال ${ghosts.toLocaleString('en')} نقطة من أجسام متحركة`); };
   const method = m.plan.method;
   $('runOpt').onclick = () => {
     if (method === 'RTK') {
@@ -178,13 +184,14 @@ export function enterOffice(ctx: Ctx) {
   const safeName = m.project.replace(/[^\w؀-ۿ-]+/g, '_');
   $('exLas').onclick = () => {
     const poses = bestPoses(m), fit = m.office.fit;
-    const e = new Float64Array(n), nn = new Float64Array(n), h = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
+    const keep = [...Array(n).keys()].filter((i) => !(m.office.cleaned && f.cloud.dyn[i])), k = keep.length;
+    const e = new Float64Array(k), nn = new Float64Array(k), h = new Float64Array(k), it = new Float32Array(k);
+    keep.forEach((i, j) => {
       f.cloud.place(i, poses, tmp);
       const q = fit ? apply(fit, tmp) : { e: tmp.x, n: -tmp.z, h: tmp.y };
-      e[i] = q.e; nn[i] = q.n; h[i] = q.h;
-    }
-    download(writeLas({ e, n: nn, h, intensity: f.cloud.intensity, count: n }), `${safeName}${fit ? '_georef' : '_local'}.las`, 'application/octet-stream');
+      e[j] = q.e; nn[j] = q.n; h[j] = q.h; it[j] = f.cloud.intensity[i];
+    });
+    download(writeLas({ e, n: nn, h, intensity: it, count: k }), `${safeName}${fit ? '_georef' : '_local'}.las`, 'application/octet-stream');
   };
   $('exTraj').onclick = () => {
     const fit = m.office.fit;
@@ -211,10 +218,10 @@ export function scoreMission(m: Mission): Score {
   if (method === 'GCP') {
     const used = f.obs.filter((o) => m.office.useGcp[o.id]);
     const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
-    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= 0.35 ? 5 : hull * 14);
+    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5);
     parts.push({ name: 'نقاط التحكم', got: Math.round(gcpPts), max: 15 });
     if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
-    if (hull < 0.35) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
+    if (hull < m.world.hullMin) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
   } else if (method === 'RTK') {
     const share = new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
     parts.push({ name: 'تغطية RTK FIX', got: Math.round(15 * Math.min(1, share / 0.7)), max: 15 });
@@ -229,22 +236,29 @@ export function scoreMission(m: Mission): Score {
   else if (!m.office.optimized) notes.push('عندك loops بس ما شغلتش الـ optimization في المكتب.');
 
   const ratio = f.fastSteps / Math.max(1, f.traj.truth.length);
-  parts.push({ name: 'أسلوب المشي', got: Math.round(10 * (1 - Math.min(1, ratio * 4))), max: 10 });
+  parts.push({ name: 'أسلوب المشي', got: Math.max(0, Math.round(10 * (1 - Math.min(1, ratio * 4))) - 2 * f.envChanges), max: 10 });
   if (ratio > 0.05) notes.push('جريت كتير. المشي السريع بيزوّد الدريفت ويقلل كثافة النقاط.');
 
-  const indoor = f.traj.truth.some((p) => Math.abs(p.x) < 5.8 && Math.abs(p.z) < 4.3);
-  parts.push({ name: 'التغطية', got: (indoor ? 5 : 0) + Math.min(5, Math.round(f.cloud.count / 200_000)), max: 10 });
-  if (!indoor) notes.push('ما دخلتش المبنى، والدور الأرضي من جوه كان مطلوب.');
+  const req = m.world.areas.filter((a) => a.required), opt = m.world.areas.filter((a) => !a.required);
+  const seen = (a: Area) => f.traj.truth.some((p) => inArea(a, p));
+  const missed = req.filter((a) => !seen(a)), bonus = opt.filter(seen);
+  let cov = Math.round(5 * (req.length - missed.length) / Math.max(1, req.length)) + Math.min(3, Math.round(f.cloud.count / 300_000)) + Math.min(2, bonus.length);
+  if (missed.length) notes.push(`ما رفعتش: ${missed.map((a) => a.name).join('، ')}.`);
+  if (bonus.length) notes.push(`✓ رفعت كمان: ${bonus.map((a) => a.name).join('، ')}.`);
+  const ghostCount = f.cloud.dyn.subarray(0, f.cloud.count).reduce((a, v) => a + v, 0);
+  if (ghostCount && !m.office.cleaned) { cov = Math.max(0, cov - 3); notes.push(`السحابة فيها ${ghostCount.toLocaleString('en')} نقطة من ناس ماشيين (ghosting) وما اتشالتش.`); }
+  parts.push({ name: 'التغطية والنظافة', got: Math.min(10, cov), max: 10 });
+  if (f.envChanges) notes.push(`غيّرت المكان ${f.envChanges} مرة وإنت بتسجل (فتح/قفل باب). افتح الأبواب قبل Start.`);
 
   let accuracy: number | null = null;
-  const accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (0.15 - a) / 0.12))); // full marks ≤ 3 cm, zero at 15 cm
+  const target = m.world.target, accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (target + 0.12 - a) / 0.12))); // full marks ≤ target, zero 12 cm worse
   if (m.office.fit) {
     const poses = bestPoses(m);
     let s = 0;
     for (let k = 0; k < poses.length; k++) { const a = apply(m.office.fit, poses[k]), b = toCrs(f.traj.truth[k]); s += (a.e - b.e) ** 2 + (a.n - b.n) ** 2 + (a.h - b.h) ** 2; }
     accuracy = Math.sqrt(s / Math.max(1, poses.length));
     parts.push({ name: 'الدقة النهائية', got: accPts(accuracy), max: 40 });
-    notes.push(accuracy <= 0.03 ? `✓ الدقة ${(accuracy * 100).toFixed(1)} سم: جوه المطلوب (3 سم).` : `الدقة ${(accuracy * 100).toFixed(1)} سم: أكبر من المطلوب (3 سم).`);
+    notes.push(accuracy <= target ? `✓ الدقة ${(accuracy * 100).toFixed(1)} سم: جوه المطلوب (${target * 100} سم).` : `الدقة ${(accuracy * 100).toFixed(1)} سم: أكبر من المطلوب (${target * 100} سم).`);
   } else if (method === 'LOCAL' && f.traj.truth.length > 2) {
     // relative accuracy: best rigid alignment of the local result to the truth, half marks (no project coordinates)
     const poses = bestPoses(m), step = Math.max(1, Math.floor(poses.length / 400)), idx = [...poses.keys()].filter((k) => k % step === 0);

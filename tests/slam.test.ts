@@ -94,3 +94,18 @@ describe('GNSS-aided trajectory', () => {
     expect(errAt(out, w.length - 50, w.length)).toBeGreaterThan(errAt(out, 0, half)); // no fix → drift resumes
   });
 });
+
+describe('pose graph', () => {
+  it('a late closure back to the start corrects the whole walk, not just its tail', () => {
+    let better = 0; const ratios: number[] = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = walkSquare(3), tr = new Trajectory(seed);
+      w.forEach((p) => tr.push(p, 2));
+      const n = w.length - 1, inner = { i: n - 450, j: n - 10 }; // a small late loop + the big one
+      const out = applyLoopClosures(tr.est, tr.truth, [inner, { i: 0, j: n }]);
+      if (rmsError(out, tr.truth) < 0.5 * rmsError(tr.est, tr.truth)) better++; ratios.push(+(rmsError(out, tr.truth) / rmsError(tr.est, tr.truth)).toFixed(2));
+    }
+    expect(Math.max(...ratios)).toBeLessThan(1); // never worse
+    expect(ratios.reduce((a, b) => a + b) / ratios.length).toBeLessThan(0.65); // about half the error gone with a single big loop
+  });
+});

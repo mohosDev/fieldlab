@@ -49,20 +49,51 @@ export const DEVICES: Device[] = [
   },
 ];
 
-export interface WorldInfo { id: string; img?: string; name: string; env: Env[]; blurb: string; area: number; bounds: [number, number, number, number]; available: boolean; scenarios: { id: string; name: string; available: boolean }[] }
+/** An area the brief asks you to cover: horizontal rect + height band of the device. */
+export interface Area { name: string; rect: [number, number, number, number]; y: [number, number]; required: boolean }
+export interface WorldInfo {
+  id: string; img?: string; name: string; env: Env[]; blurb: string; area: number; available: boolean;
+  gate: { x: number; z: number }; view: { x0: number; x1: number; z0: number; z1: number };
+  areas: Area[]; goals: string[]; tips: string[]; target: number; // required final accuracy (m)
+  hullMin: number; // GCP spread considered good (share of area); long thin buildings can't reach a villa's value
+  scenarios: { id: string; name: string; available: boolean }[];
+}
+const LOCKED = { area: 0, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 0 }, view: { x0: 0, x1: 1, z0: 0, z1: 1 }, areas: [], goals: [], tips: [], scenarios: [], available: false };
 
 /** Worlds per training category; only listed where they make sense for that kind of instrument. */
 export const WORLDS_BY_DEVICE: Record<string, WorldInfo[]> = {
   slam: [
     {
       id: 'villa', img: '/img/learn/villa-floorplan.jpg', name: 'فيلا وحديقة', env: ['outdoor', 'indoor'], available: true,
-      blurb: 'مبنى دورين بسلم وبلكونة وحديقة مقفولة بسور. بتربط الخارجي بالدور الأرضي من الباب. مناسب لأول رفع.',
-      area: 40 * 36, bounds: [-20, 20, -16, 20],
-      scenarios: [{ id: 'day', name: 'نهار · فاضي', available: true }, { id: 'crowd', name: 'ناس ماشيين (ghosting)', available: false }, { id: 'night', name: 'ليل', available: false }],
+      blurb: 'مبنى دورين بباب وسلم وبلكونة، وحديقة مقفولة بسور. بتربط الخارجي بالداخلي من الباب. مناسب لأول رفع.',
+      area: 40 * 36, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 21 }, view: { x0: -24, x1: 24, z0: -20, z1: 26 },
+      areas: [
+        { name: 'الخارج حوالين المبنى', rect: [-20, 20, -16, 20], y: [-1, 2.6], required: true },
+        { name: 'الدور الأرضي من جوه', rect: [-5.8, 5.8, -4.3, 4.3], y: [-1, 2.6], required: true },
+        { name: 'الدور التاني (السلم)', rect: [-5.8, 5.8, -4.3, 4.3], y: [3.5, 6], required: false },
+      ],
+      goals: ['رفع كامل للمبنى من بره والدور الأرضي من جوه. الدور التاني من السلم ميزة إضافية.', 'دقة نهائية بعد الربط أحسن من <b>3 سم</b> في نظام إحداثيات المشروع.', 'على الأقل <b>4 نقاط تحكم</b> موزعة حوالين المنطقة، وتتسجل أثناء الرفع.', 'ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.', 'سلّم ملف <b>LAS</b> متربط وتقرير.'],
+      tips: ['الباب الأمامي مقفول: افتحه (<kbd>E</kbd>) <b>قبل</b> ما تبدأ التسجيل، لأن أي تغيير في المكان أثناء الرفع بيبوّظ المطابقة.', 'عدّي الباب ببطء ووشّك ناحية الأوضة، والسلم كمان ببطء.'],
+      scenarios: [{ id: 'day', name: 'نهار · فاضي', available: true }, { id: 'crowd', name: 'ناس ماشيين (ghosting)', available: true }, { id: 'night', name: 'ليل', available: false }],
     },
-    { id: 'office', name: 'مبنى إداري متعدد الأدوار', env: ['indoor'], available: false, blurb: 'سلالم، وممرات طويلة فقيرة في الملامح، وربط الأدوار ببعض.', area: 0, bounds: [0, 0, 0, 0], scenarios: [] },
-    { id: 'tunnel', name: 'نفق خدمات', env: ['indoor'], available: false, blurb: 'أصعب بيئة للـ SLAM: تكرار ومفيش GNSS.', area: 0, bounds: [0, 0, 0, 0], scenarios: [] },
-    { id: 'heritage', name: 'حارة تراثية', env: ['outdoor'], available: false, blurb: 'تفاصيل وزخارف، وحواري ضيقة، وناس.', area: 0, bounds: [0, 0, 0, 0], scenarios: [] },
-    { id: 'site', name: 'موقع إنشاء', env: ['outdoor'], available: false, blurb: 'أعمدة وحديد، ومعدات بتتحرك، ورفع تقدم الأعمال.', area: 0, bounds: [0, 0, 0, 0], scenarios: [] },
+    {
+      id: 'office', name: 'مبنى إداري · ممر طويل', env: ['indoor'], available: true,
+      blurb: 'لوبي، وممر طويل 50 م حيطانه سادة، وأوض في الآخر. أصعب حاجة للـ SLAM: الممر الفاضي (degeneracy).',
+      area: 70 * 16, target: 0.05, hullMin: 0.15, gate: { x: -40, z: 0 }, view: { x0: -44, x1: 32, z0: -12, z1: 12 },
+      areas: [
+        { name: 'اللوبي', rect: [-34, -25, -5, 5], y: [-1, 2.6], required: true },
+        { name: 'الممر', rect: [-25, 22, -1.3, 1.3], y: [-1, 2.6], required: true },
+        { name: 'الأوض في آخر الممر', rect: [22, 30, -6, 6], y: [-1, 2.6], required: true },
+      ],
+      goals: ['رفع اللوبي والممر كله والأوضتين اللي في الآخر.', 'دقة نهائية أحسن من <b>5 سم</b> (جوه مبنى من غير GNSS).', 'نقاط تحكم جوه المبنى (متقاسة بتوتال ستيشن): في اللوبي، وفي نص الممر، وفي الأوض.', 'ارجع للوبي من نفس الممر عشان تقفل الـ Loop.'],
+      tips: ['الممر الفاضي بيخلي الـ SLAM مش عارف هو اتحرك قد إيه على طوله (degeneracy). امشي ببطء، وبص على الأبواب والتفاصيل، وحط نقطة تحكم في النص.', 'مفيش GNSS جوه: RTK مش هيشتغل هنا.'],
+      scenarios: [{ id: 'day', name: 'يوم عادي · فاضي', available: true }],
+    },
+    { id: 'tunnel', name: 'نفق خدمات', env: ['indoor'], blurb: 'أصعب بيئة للـ SLAM: تكرار ومفيش GNSS.', ...LOCKED },
+    { id: 'heritage', name: 'حارة تراثية', env: ['outdoor'], blurb: 'تفاصيل وزخارف، وحواري ضيقة، وناس.', ...LOCKED },
+    { id: 'site', name: 'موقع إنشاء', env: ['outdoor'], blurb: 'أعمدة وحديد، ومعدات بتتحرك، ورفع تقدم الأعمال.', ...LOCKED },
   ],
 };
+
+/** Is a pose inside an area? */
+export const inArea = (a: Area, p: { x: number; y: number; z: number }) => p.x > a.rect[0] && p.x < a.rect[1] && p.z > a.rect[2] && p.z < a.rect[3] && p.y > a.y[0] && p.y < a.y[1];

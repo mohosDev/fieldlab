@@ -14,13 +14,14 @@ export class SweepCloud {
   local = new Float32Array(MAX_POINTS * 3);
   intensity = new Float32Array(MAX_POINTS);
   pose = new Uint32Array(MAX_POINTS);
+  dyn = new Uint8Array(MAX_POINTS); // 1 = return from a moving object (person): ghosting
   count = 0;
-  add(data: Float32Array, n: number, poseIndex: number) {
+  add(data: Float32Array, n: number, poseIndex: number, dyn?: Uint8Array) {
     const k = Math.min(n, MAX_POINTS - this.count);
     for (let j = 0; j < k; j++) {
       const i = this.count + j;
       this.local[3 * i] = data[4 * j]; this.local[3 * i + 1] = data[4 * j + 1]; this.local[3 * i + 2] = data[4 * j + 2];
-      this.intensity[i] = data[4 * j + 3]; this.pose[i] = poseIndex;
+      this.intensity[i] = data[4 * j + 3]; this.pose[i] = poseIndex; this.dyn[i] = dyn ? dyn[j] : 0;
     }
     this.count += k;
     return k;
@@ -45,9 +46,9 @@ export interface Mission {
   field: {
     traj: Trajectory; loops: LoopClosure[]; obs: GcpObs[]; cloud: SweepCloud;
     startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
-    device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[];
+    device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[]; envChanges: number;
   };
-  office: { optimized: Pose[] | null; fit: Fit | null; useGcp: Record<string, boolean> };
+  office: { optimized: Pose[] | null; fit: Fit | null; useGcp: Record<string, boolean>; cleaned: boolean };
 }
 
 export function newMission(project: string, device: Device, world: WorldInfo, scenario: string): Mission {
@@ -55,8 +56,8 @@ export function newMission(project: string, device: Device, world: WorldInfo, sc
     project, device, world, scenario,
     prep: { battery: false, storage: false, mount: null, assembled: false },
     plan: { route: [], gcps: [], method: 'GCP' },
-    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [] },
-    office: { optimized: null, fit: null, useGcp: {} },
+    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [], envChanges: 0 },
+    office: { optimized: null, fit: null, useGcp: {}, cleaned: false },
   };
 }
 

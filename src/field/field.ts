@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { $, fmtTime, type Ctx } from '../app/ctx';
 import { detectLoop } from '../core/slam/trajectory';
-import { groundAt, GATE } from '../shell/plan';
+import { groundAt } from '../shell/plan';
 import type { Mission } from '../app/mission';
 import { sfx } from '../ui/audio';
 import { SlamDevice, TIMING, WIFI, GRAB_RADIUS, type Env } from '../devices/slam-device';
@@ -13,6 +13,8 @@ const EYE = 1.7;
 let worker: Worker | null = null;
 let workerReady = false;
 let controls: PointerLockControls | null = null;
+/** Called when the world changes: the worker holds the old world's geometry. */
+export function resetWorker() { worker?.terminate(); worker = null; workerReady = false; }
 
 /** Measured GCP position under a trajectory: the device sits on the mark, offset by where the operator actually stood. */
 export function gcpMeasured(m: Mission, obsIndex: number, poses = m.field.traj.est) {
@@ -63,7 +65,10 @@ export function enterField(ctx: Ctx) {
   let cloudOnly = false;
 
   // ----- player -----
-  camera.position.set(GATE.x, EYE, GATE.z + 1.5); camera.lookAt(0, EYE, 0);
+  const GATE = m.world.gate, V = m.world.view;
+  camera.position.set(GATE.x, groundAt(ctx, GATE.x, GATE.z) + EYE, GATE.z); camera.lookAt((V.x0 + V.x1) / 2, EYE, (V.z0 + V.z1) / 2);
+  // every run starts with doors closed
+  for (const d of ctx.doors) { d.open = false; d.pivot.rotation.y = d.pivot.userData.closedRy; }
   controls?.dispose();
   controls = new PointerLockControls(camera, document.body);
   controls.pointerSpeed = ctx.settings.sens;
@@ -74,6 +79,7 @@ export function enterField(ctx: Ctx) {
     if (e.code === 'Tab') { e.preventDefault(); togglePanel(); }
     if (e.code === 'KeyV') { cloudOnly = !cloudOnly; site.visible = !cloudOnly; scene.background = cloudOnly ? new THREE.Color(0x0b0b0b) : null; ctx.scene.getObjectByName('sky')!.visible = !cloudOnly; }
     if (e.code === 'KeyF') togglePlace();
+    if (e.code === 'KeyE') toggleDoor();
     if (e.code === 'KeyG') dev.grabGcp(nearestGcp());
     if (e.code === 'Enter') dev.stop();
   };
@@ -86,7 +92,7 @@ export function enterField(ctx: Ctx) {
   const dev = f.device = new SlamDevice();
   dev.setMode(m.plan.method); dev.log.length = 0;
   let placed = false, still = true, recording = false, auto: { x: number; z: number }[] | null = null;
-  let clock = 0, sweepAcc = 0, seq = 0, lastLoopT = -99, degeneracy = 1;
+  let clock = 0, sweepAcc = 0, seq = 0, lastLoopT = -99, degeneracy = 1, lastDegWarn = -99;
   const pending = new Map<number, number>(); // seq → pose index
   const ray = new THREE.Ray(), up = new THREE.Vector3(0, 1, 0);
   const env = (): Env => {
@@ -104,6 +110,40 @@ export function enterField(ctx: Ctx) {
     stop: () => { recording = false; sfx.hum(false); },
     gcp: (id) => { f.obs.push({ id, pose: f.traj.truth.length - 1 }); sfx.success(); },
   };
+  const doorDist = (d: (typeof ctx.doors)[0], x: number, z: number) => {
+    const a = d.axis === 'z' ? x : z, c = d.axis === 'z' ? z : x;
+    return Math.hypot(Math.max(d.a0 - a, 0, a - d.a1), c - d.c);
+  };
+  function toggleDoor() {
+    const d = ctx.doors.map((d) => ({ d, k: doorDist(d, camera.position.x, camera.position.z) })).sort((a, b) => a.k - b.k)[0];
+    if (!d || d.k > 1.6) return;
+    d.d.open = !d.d.open; d.d.pivot.rotation.y = d.d.pivot.userData.closedRy + (d.d.open ? -Math.PI / 2 : 0); sfx.click();
+    if (recording) { f.envChanges++; sfx.warn(); ctx.toast(`${d.d.name} ${d.d.open ? 'اتفتح' : 'اتقفل'} وإنت بتسجل: المكان اتغير أثناء الرفع`); }
+    else ctx.toast(`${d.d.name} ${d.d.open ? 'مفتوح' : 'مقفول'}`);
+  }
+
+  // crowd scenario: people walking loops in the garden (moving objects → ghost points)
+  const people: { path: { x: number; z: number }[]; s: number; speed: number; mesh: THREE.Mesh; x: number; z: number }[] = [];
+  if (m.scenario === 'crowd') {
+    const paths = [[[-16, 16], [16, 16], [16, 10], [-16, 10]], [[15, -13], [15, 8], [8, 8], [8, -13]], [[-15, -13], [-8, -13], [-8, 8], [-15, 8]], [[-14, -14], [14, -14], [14, -7], [-14, -7]], [[3, 18], [3, 7], [-3, 7], [-3, 18]]];
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2b4c7e, roughness: 0.7 });
+    paths.forEach((p, i) => {
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 1.2, 4, 8).translate(0, 0.85, 0), mat);
+      mesh.castShadow = true; dress.add(mesh);
+      people.push({ path: p.map(([x, z]) => ({ x, z })), s: i * 7, speed: 1.0 + 0.15 * i, mesh, x: 0, z: 0 });
+    });
+  }
+  const movePeople = (dt: number) => {
+    for (const p of people) {
+      p.s += p.speed * dt;
+      let s = p.s, i = 0; const L = (k: number) => { const a = p.path[k], b = p.path[(k + 1) % p.path.length]; return Math.hypot(b.x - a.x, b.z - a.z); };
+      const total = p.path.reduce((acc, _, k) => acc + L(k), 0); s %= total;
+      while (s > L(i)) { s -= L(i); i = (i + 1) % p.path.length; }
+      const a = p.path[i], b = p.path[(i + 1) % p.path.length], t = s / L(i);
+      p.x = a.x + (b.x - a.x) * t; p.z = a.z + (b.z - a.z) * t; p.mesh.position.set(p.x, 0, p.z); p.mesh.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    }
+  };
+
   function togglePlace() {
     if (dev.state === 'grabbing') return;
     placed = !placed; $('dpPlace').textContent = placed ? 'شيل الجهاز من على الأرض (F)' : 'حط الجهاز على الأرض (F)';
@@ -178,8 +218,10 @@ export function enterField(ctx: Ctx) {
     if (r.type === 'ready') { workerReady = true; return; }
     if (r.type !== 'sweep' || !recording) return;
     const pi = pending.get(r.seq); pending.delete(r.seq); if (pi === undefined) return;
-    degeneracy = r.count / r.rays < 0.2 ? 3 : r.meanRange > 25 ? 2 : 1;
-    const start = f.cloud.count, added = f.cloud.add(r.data, r.count, pi);
+    // shortcut: the drift model scales isotropically; real corridor degeneracy is mostly along the corridor axis
+    degeneracy = r.count / r.rays < 0.2 ? 3 : r.cond < 0.05 && r.walls > 50 ? 4 : r.cond < 0.15 ? 2 : r.meanRange > 25 ? 2 : 1;
+    if (degeneracy === 4 && clock - lastDegWarn > 20) { lastDegWarn = clock; sfx.warn(); ctx.toast('⚠ Degeneracy: المكان حواليك شبه بعضه (ممر سادة)، والجهاز مش عارف اتحرك قد إيه على طوله. امشي أبطأ.'); }
+    const start = f.cloud.count, added = f.cloud.add(r.data, r.count, pi, r.dyn);
     const pos = cgeo.attributes.position as THREE.BufferAttribute, cc = cgeo.attributes.color as THREE.BufferAttribute;
     for (let i = start; i < start + added; i++) {
       f.cloud.place(i, f.traj.est, tmp); pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
@@ -197,6 +239,7 @@ export function enterField(ctx: Ctx) {
 
   const walls = ctx.walls, probe = new THREE.Vector3();
   const blocked = (x: number, z: number, y: number) => {
+    if (ctx.doors.some((d) => !d.open && y < d.h && doorDist(d, x, z) < 0.3)) return true;
     probe.set(x, y + 0.9, z); const h = walls.closestPointToPoint(probe, undefined, 0, 0.3); if (h && h.distance < 0.3) return true;
     probe.y = y + 1.5; const h2 = walls.closestPointToPoint(probe, undefined, 0, 0.3); return !!(h2 && h2.distance < 0.3);
   };
@@ -213,18 +256,19 @@ export function enterField(ctx: Ctx) {
       const rt = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
       const ox = camera.position.x, oz = camera.position.z;
       controls!.moveForward(fwd * sp); controls!.moveRight(rt * sp);
-      const gy = groundAt(ctx, camera.position.x, camera.position.z);
+      const feet = camera.position.y - EYE, gy = groundAt(ctx, camera.position.x, camera.position.z, feet + 0.6);
       if (blocked(camera.position.x, camera.position.z, gy)) { camera.position.x = ox; camera.position.z = oz; }
-      camera.position.y = groundAt(ctx, camera.position.x, camera.position.z) + EYE;
+      camera.position.y = groundAt(ctx, camera.position.x, camera.position.z, feet + 0.6) + EYE;
     }
     if (auto && !placed) { // test autopilot: walk the waypoints at 1 m/s
       const t = auto[0]; if (t) {
         const dx = t.x - camera.position.x, dz = t.z - camera.position.z, d = Math.hypot(dx, dz);
         if (d < 0.05) auto.shift(); else { const st = Math.min(d, 1.0 * dt); camera.position.x += dx / d * st; camera.position.z += dz / d * st; camera.rotation.set(0, Math.atan2(-dx, -dz), 0); }
-        camera.position.y = groundAt(ctx, camera.position.x, camera.position.z) + EYE;
+        camera.position.y = groundAt(ctx, camera.position.x, camera.position.z, camera.position.y - EYE + 0.6) + EYE;
       }
     }
 
+    movePeople(dt);
     const prevState = dev.state;
     dev.tick(dt, env());
     if (prevState === 'checking' && dev.state === 'ready') { $<HTMLButtonElement>('phLeave').disabled = false; ctx.toast('Data check successfully! اقفل الجهاز وارجع المكتب (Tab ← Project)'); }
@@ -260,7 +304,8 @@ export function enterField(ctx: Ctx) {
         }
         if (dev.config.gnss && dev.rtk.fix === 4) f.gnssFix.push(j);
         pending.set(++seq, j);
-        worker!.postMessage({ type: 'sweep', seq, pose: f.traj.truth[j], spec });
+        const doors = ctx.doors.filter((d) => !d.open).map(({ axis, c, a0, a1, h }) => ({ axis, c, a0, a1, h }));
+        worker!.postMessage({ type: 'sweep', seq, pose: f.traj.truth[j], spec, doors, people: people.map((p) => ({ x: p.x, z: p.z, r: 0.28, h: 1.75 })) });
       }
       $('dvTime').textContent = fmtTime(clock);
       $('dvDist').textContent = `${f.traj.distance.toFixed(0)} m`;
@@ -286,6 +331,6 @@ export function enterField(ctx: Ctx) {
     /** Full correct procedure up to recording. */
     quickStart() { placed = true; still = true; dev.power('master'); fast(5.1); dev.power('sensor'); fast(15.1); dev.power('camera'); dev.connectWifi(WIFI.ssid, WIFI.password); dev.initSystem(env()); fast(2.2); if (dev.config.gnss) { dev.connectCorrections(); fast(8.5); } startProject(); fast(15.2); placed = false; },
     grab() { return dev.grabGcp(nearestGcp()); }, stop: () => dev.stop(), finish, place: togglePlace, panel: togglePanel,
-    walk(p: { x: number; z: number }[]) { auto = [...p]; }, get walking() { return !!auto?.length; }, get state() { return dev.state; }, get loops() { return f.loops.length; },
+    walk(p: { x: number; z: number }[]) { auto = [...p]; }, get walking() { return !!auto?.length; }, get state() { return dev.state; }, get loops() { return f.loops.length; }, door: toggleDoor, get degeneracy() { return degeneracy; },
   };
 }

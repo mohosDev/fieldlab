@@ -106,13 +106,9 @@
     <div class="two">
       <div class="card pad">
         <h3>المطلوب</h3>
-        <ul class="goals">
-          <li>رفع كامل للمبنى من بره والدور الأرضي من جوه.</li>
-          <li>دقة نهائية بعد الربط أحسن من <b>3 سم</b> في نظام إحداثيات المشروع.</li>
-          <li>على الأقل <b>4 نقاط تحكم</b> موزعة حوالين المنطقة، وتتسجل أثناء الرفع.</li>
-          <li>ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.</li>
-          <li>سلّم ملف <b>LAS</b> متربط وتقرير.</li>
-        </ul>
+        <ul class="goals" id="briefGoals"></ul>
+        <h3>نصايح للمكان ده</h3>
+        <ul class="goals" id="briefTips"></ul>
       </div>
       <div class="card pad">
         <h3>مراحل المهمة</h3>
@@ -209,7 +205,7 @@
     <div id="fieldPrompt" class="placement"></div>
     <div class="crosshair"></div>
     <div id="toast" class="toast" hidden></div>
-    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز والموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
+    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز والموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>E</kbd> افتح/اقفل باب · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
   </section>
 
   <!-- 7. Transfer -->
@@ -239,6 +235,8 @@
         <p class="tip">الخط الأحمر هو المسار زي ما الجهاز حسبه أثناء الرفع. شغّل الـ optimization عشان يستخدم الـ loop closures ويصلّح الدريفت.</p>
         <dl class="derived" id="trajStats"></dl>
         <button class="btn primary" id="runOpt">شغّل SLAM optimization</button>
+        <p class="tip" id="cleanTip" hidden>فيه ناس كانوا ماشيين أثناء الرفع، وسابوا "أشباح" (ghosting) في السحابة.</p>
+        <button class="btn" id="ofClean" hidden>شيل الأجسام المتحركة (Dynamic object removal)</button>
       </div>
       <div id="tab-gcp" class="tab" hidden>
         <p class="tip" id="gcpTip">قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.</p>

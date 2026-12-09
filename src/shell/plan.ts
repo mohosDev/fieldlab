@@ -2,17 +2,21 @@
 import * as THREE from 'three';
 import { $, fmtTime, type Ctx } from '../app/ctx';
 import { hullCoverage } from '../core/slam/georef';
+import { WORLDS_BY_DEVICE, type Area } from '../devices/catalog';
 
-export const GATE = { x: 0, z: 21 };
-const VIEW = { x0: -24, x1: 24, z0: -20, z1: 26 };
+const DEFAULT_AREAS = WORLDS_BY_DEVICE.slam[0].areas;
+
 
 export interface PlanReport { length: number; time: number; closed: boolean; indoor: boolean; gcps: number; hull: number; farGcps: string[]; warnings: { ok: boolean; text: string }[] }
 
-export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number, method: 'LOCAL' | 'GCP' | 'RTK' = 'GCP', mount: string | null = 'handheld'): PlanReport {
+export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number, method: 'LOCAL' | 'GCP' | 'RTK' = 'GCP', mount: string | null = 'handheld', areas: Area[] = DEFAULT_AREAS, hullMin = 0.35): PlanReport {
   let length = 0;
   for (let i = 1; i < route.length; i++) length += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
   const closed = route.length > 2 && Math.hypot(route[0].x - route[route.length - 1].x, route[0].z - route[route.length - 1].z) < 3;
-  const indoor = route.some((p) => Math.abs(p.x) < 5.8 && Math.abs(p.z) < 4.3);
+  // route is 2D: an area counts as planned if a route segment passes through its rectangle (ground-level areas only)
+  const through = (a: Area) => route.some((p, i) => i > 0 && [0.25, 0.5, 0.75, 1].some((t) => { const x = route[i - 1].x + (p.x - route[i - 1].x) * t, z = route[i - 1].z + (p.z - route[i - 1].z) * t; return x > a.rect[0] && x < a.rect[1] && z > a.rect[2] && z < a.rect[3]; }));
+  const missing = areas.filter((a) => a.required && a.y[0] < 0 && !through(a));
+  const indoor = !missing.length;
   const distToRoute = (g: { x: number; z: number }) => {
     let best = Infinity;
     for (let i = 1; i < route.length; i++) {
@@ -26,10 +30,10 @@ export function analysePlan(route: { x: number; z: number }[], gcps: { id: strin
   const hull = hullCoverage(gcps, area);
   const w: PlanReport['warnings'] = [];
   w.push(closed ? { ok: true, text: 'المسار بيرجع لنقطة البداية (loop) ✓' } : { ok: false, text: 'المسار لازم يرجع لنقطة البداية عشان الـ loop closure.' });
-  w.push(indoor ? { ok: true, text: 'المسار بيدخل المبنى ✓' } : { ok: false, text: 'المسار مش داخل المبنى، والدور الأرضي جزء من المطلوب.' });
+  w.push(indoor ? { ok: true, text: 'المسار بيغطي كل الأماكن المطلوبة ✓' } : { ok: false, text: `المسار مش بيعدّي على: ${missing.map((a) => a.name).join('، ')}.` });
   if (method === 'GCP') {
     w.push(gcps.length >= 4 ? { ok: true, text: `${gcps.length} نقاط تحكم ✓` } : { ok: false, text: `محتاج على الأقل 4 نقاط تحكم (عندك ${gcps.length}).` });
-    if (gcps.length >= 3) w.push(hull >= 0.35 ? { ok: true, text: `توزيع النقاط بيغطي ${(hull * 100).toFixed(0)}% من المنطقة ✓` } : { ok: false, text: `النقاط متجمعة: بتغطي ${(hull * 100).toFixed(0)}% بس. وزّعها على الأطراف.` });
+    if (gcps.length >= 3) w.push(hull >= hullMin ? { ok: true, text: `توزيع النقاط بيغطي ${(hull * 100).toFixed(0)}% من المنطقة ✓` } : { ok: false, text: `النقاط متجمعة: بتغطي ${(hull * 100).toFixed(0)}% بس. وزّعها على الأطراف.` });
     if (farGcps.length) w.push({ ok: false, text: `النقاط ${farGcps.join('، ')} بعيدة عن المسار، مش هتعدي عليها.` });
   } else if (method === 'RTK') {
     w.push(mount === 'backpack' ? { ok: true, text: 'RTK على الظهر (backpack) ✓' } : { ok: false, text: 'RTK محتاج الجهاز على الظهر عشان هوائي الـ GNSS. ارجع التجهيز وغيّر طريقة الشيل.' });
@@ -39,7 +43,9 @@ export function analysePlan(route: { x: number; z: number }[], gcps: { id: strin
 }
 
 let topImage: HTMLCanvasElement | null = null;
+export const resetTop = () => { topImage = null; };
 function renderTop(ctx: Ctx) {
+  const VIEW = ctx.mission!.world.view;
   const w = 1200, h = Math.round(w * (VIEW.z1 - VIEW.z0) / (VIEW.x1 - VIEW.x0));
   const cam = new THREE.OrthographicCamera(VIEW.x0, VIEW.x1, -VIEW.z0, -VIEW.z1, 0.1, 200);
   cam.position.set(0, 100, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
@@ -57,7 +63,7 @@ function renderTop(ctx: Ctx) {
 }
 
 export function enterPlan(ctx: Ctx) {
-  const m = ctx.mission!;
+  const m = ctx.mission!, VIEW = m.world.view, GATE = m.world.gate;
   topImage ??= renderTop(ctx);
   const cv = $<HTMLCanvasElement>('planCanvas'), g = cv.getContext('2d')!;
   let mode: 'route' | 'gcp' = 'route';
@@ -104,7 +110,7 @@ export function enterPlan(ctx: Ctx) {
       g.beginPath(); g.moveTo(q.x, q.y - 11 * d); g.lineTo(q.x + 10 * d, q.y + 7 * d); g.lineTo(q.x - 10 * d, q.y + 7 * d); g.closePath(); g.fill(); g.stroke();
       g.fillStyle = '#0b0b0b'; g.font = `600 ${12 * d}px IBM Plex Mono`; g.fillText(p.id, q.x, q.y - 15 * d);
     }
-    const r = analysePlan(m.plan.route, m.plan.gcps, m.world.area, m.plan.method, m.prep.mount);
+    const r = analysePlan(m.plan.route, m.plan.gcps, m.world.area, m.plan.method, m.prep.mount, m.world.areas, m.world.hullMin);
     $('planStats').innerHTML = `<div><dt>طول المسار</dt><dd>${r.length.toFixed(0)} m</dd></div><div><dt>الوقت المتوقع</dt><dd>${fmtTime(r.time)}</dd></div>
       <div><dt>نقاط التحكم</dt><dd>${r.gcps}</dd></div><div><dt>الذاكرة</dt><dd>${((r.time / 60) * m.device.slam!.mbPerMin).toFixed(0)} MB</dd></div>`;
     $('planWarn').innerHTML = r.warnings.map((w) => `<li class="${w.ok ? 'good' : ''}">${w.text}</li>`).join('');
@@ -128,8 +134,9 @@ export function enterPlan(ctx: Ctx) {
 }
 
 const down = new THREE.Raycaster();
-export function groundAt(ctx: Ctx, x: number, z: number) {
-  down.set(new THREE.Vector3(x, 2.5, z), new THREE.Vector3(0, -1, 0)); down.far = 5; down.firstHitOnly = true;
-  const hit = down.intersectObjects(ctx.surfaces.filter((o) => o.userData.ground), false)[0];
+/** Walkable height under (x,z), searching down from fromY (feet + step height in the field; above the ground floor elsewhere). */
+export function groundAt(ctx: Ctx, x: number, z: number, fromY = 2.5) {
+  down.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0)); down.far = fromY + 2; down.firstHitOnly = true;
+  const hit = down.intersectObjects(ctx.surfaces, false)[0];
   return hit ? hit.point.y : 0;
 }

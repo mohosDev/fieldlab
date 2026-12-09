@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { MeshBVH, acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildSite, bakeForScan } from './world/site';
+import { buildSite, bakeForScan, type Door } from './world/site';
 import { DEVICES, WORLDS_BY_DEVICE, ENV_LABEL, type Env } from './devices/catalog';
 import { TECH, ACADEMY, NAME_HINT, nameSuggestions, type Slide } from './shell/lessons';
 import { sfx } from './ui/audio';
 import { newMission } from './app/mission';
 import { $, type Ctx, type Screen } from './app/ctx';
-import { enterPlan } from './shell/plan';
-import { enterField } from './field/field';
+import { enterPlan, resetTop } from './shell/plan';
+import { enterField, resetWorker } from './field/field';
 import { enterTransfer, enterOffice, enterReport } from './office/office';
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -38,25 +38,30 @@ sunLight.shadow.mapSize.set(2048, 2048);
 Object.assign(sunLight.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 200 });
 scene.add(sunLight);
 
-const site = buildSite();
-scene.add(site);
-const wallGeos: THREE.BufferGeometry[] = [];
-site.traverse((o) => {
-  const m = o as THREE.Mesh; if (!m.isMesh) return;
-  (m.geometry as any).computeBoundsTree();
-  if (!m.userData.ground && !m.userData.target) {
-    let g = m.geometry.clone().applyMatrix4(m.matrixWorld);
-    for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
-    if (g.index) g = g.toNonIndexed();
-    wallGeos.push(g);
-  }
-});
+/** Build a world and everything derived from it: walkable surfaces, wall BVH for collisions, baked scan geometry. */
+function loadWorld(id: string) {
+  const site = buildSite(id);
+  const wallGeos: THREE.BufferGeometry[] = [];
+  site.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh) return;
+    (m.geometry as any).computeBoundsTree();
+    if (!m.userData.ground && !m.userData.target && !m.userData.dynamic) {
+      let g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+      if (g.index) g = g.toNonIndexed();
+      wallGeos.push(g);
+    }
+  });
+  const surfaces: THREE.Object3D[] = [];
+  site.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.userData.ground) surfaces.push(o); });
+  return { site, surfaces, walls: new MeshBVH(mergeGeometries(wallGeos)), baked: bakeForScan(site), doors: site.userData.doors as Door[] };
+}
+let worldId = 'villa';
+const w0 = loadWorld(worldId);
+scene.add(w0.site);
 
 const ctx: Ctx = {
-  renderer, scene, camera, site,
-  surfaces: site.children.filter((o) => (o as THREE.Mesh).isMesh),
-  walls: new MeshBVH(mergeGeometries(wallGeos)),
-  baked: bakeForScan(site),
+  renderer, scene, camera, ...w0,
   mission: null, frame: null, settings,
   go, toast,
 };
@@ -169,12 +174,19 @@ function renderWorlds() {
   $<HTMLButtonElement>('toBriefing').disabled = !pickScenario;
 }
 $('toBriefing').onclick = () => {
+  if (pickWorld !== worldId) {
+    // swap the 3D world: rebuild collisions + scan geometry, drop cached top view and scan worker
+    ctx.scene.remove(ctx.site); ctx.site.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    Object.assign(ctx, loadWorld(pickWorld)); ctx.scene.add(ctx.site); worldId = pickWorld; resetTop(); resetWorker();
+  }
   ctx.mission = newMission(projectName || nameSuggestions()[0], pickDevice, WORLDS_BY_DEVICE[pickDevice.id].find((w) => w.id === pickWorld)!, pickScenario);
   go('briefing');
 };
 function renderBriefing() {
   const m = ctx.mission!;
   $('briefTitle').textContent = `Briefing · ${m.project}`;
+  $('briefGoals').innerHTML = m.world.goals.map((g) => `<li>${g}</li>`).join('');
+  $('briefTips').innerHTML = [...m.world.tips, ...(m.scenario === 'crowd' ? ['فيه ناس ماشيين في الحديقة: هيسيبوا أشباح (ghosting) في السحابة، فلازم تنظفها في المعالجة.'] : [])].map((g) => `<li>${g}</li>`).join('');
   $('stageList').innerHTML = ['التجهيز: بطارية، وذاكرة، وتركيب', 'التخطيط: المسار ونقاط التحكم', 'الرفع: تهيئة IMU، والمشي، وتسجيل النقاط', 'نقل الداتا', 'المعالجة: optimization وربط', 'التصدير والتقييم'].map((s) => `<li>${s}</li>`).join('');
 }
 function renderPrep() {

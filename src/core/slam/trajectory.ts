@@ -73,34 +73,65 @@ export function detectLoop(truth: Pose[], j: number, radius = 2, minGap = 30): n
 }
 
 /**
- * Pose-graph style correction: for each closure (i→j) the scan match gives the true relative pose;
- * the error is spread linearly since the previous closure (or i) up to j, and the tail after j is re-anchored rigidly.
- * shortcut: linear distribution, not a least-squares pose graph; upgrade when multi-loop accuracy matters.
+ * Pose-graph optimization over all loop closures at once.
+ * Each closure (i→j) gives the true relative pose from scan matching. Corrections are spread over the odometry
+ * steps in proportion to distance walked (drift grows with distance), solving every loop together by least squares:
+ * first heading, then re-integrated positions. Minimum-norm solution c = W·Aᵀ(A·W·Aᵀ + I/λ)⁻¹·r, where A marks
+ * which steps each loop spans — an L×L system (L = loops), so it stays fast for long walks.
+ * shortcut: heading and translation solved in sequence (not jointly) and loops weighted equally.
  */
 export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure[]): Pose[] {
-  const out = est.map((p) => ({ ...p }));
-  let lastJ = -1;
-  for (const { i, j } of [...loops].sort((a, b) => a.j - b.j)) {
-    // spread only over poses not already fixed by an earlier closure
-    const from = Math.max(i, lastJ); lastJ = j;
-    if (j <= from) continue;
+  const N = est.length, out = est.map((p) => ({ ...p }));
+  const L = loops.filter(({ i, j }) => i >= 0 && j > i && j < N);
+  if (!L.length || N < 2) return out;
+  // odometry in the body frame
+  const step = est.map((p, k) => {
+    if (!k) return { bx: 0, bz: 0, dy: 0, dyaw: 0, w: 0 };
+    const q = est[k - 1], dx = p.x - q.x, dz = p.z - q.z, c = Math.cos(-q.yaw), s = Math.sin(-q.yaw);
+    return { bx: dx * c + dz * s, bz: -dx * s + dz * c, dy: p.y - q.y, dyaw: wrap(p.yaw - q.yaw), w: Math.hypot(dx, dz, p.y - q.y) + 0.01 };
+  });
+  const pre = new Float64Array(N + 1); for (let k = 1; k < N; k++) pre[k + 1] = pre[k] + step[k].w;
+  const span = (a: number, b: number) => (b > a ? pre[b + 1] - pre[a + 1] : 0); // Σ w over steps (a, b]
+  const M = L.map((p) => L.map((q) => span(Math.max(p.i, q.i), Math.min(p.j, q.j))));
+  for (let k = 0; k < L.length; k++) M[k][k] += 1e-6;
+  const solve = (r: number[]) => {
+    const A = M.map((row, k) => [...row, r[k]]), n = r.length;
+    for (let c = 0; c < n; c++) {
+      let piv = c; for (let k = c + 1; k < n; k++) if (Math.abs(A[k][c]) > Math.abs(A[piv][c])) piv = k;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      for (let k = 0; k < n; k++) if (k !== c) { const f = A[k][c] / A[c][c]; for (let m = c; m <= n; m++) A[k][m] -= f * A[c][m]; }
+    }
+    return A.map((row, k) => row[n] / row[k]);
+  };
+  // per-step correction = w_k · Σ_{loops covering k} μ_l
+  const spread = (mu: number[]) => {
+    const acc = new Float64Array(N + 1);
+    L.forEach(({ i, j }, l) => { acc[i + 1] += mu[l]; acc[j + 1] -= mu[l]; });
+    const c = new Float64Array(N); let run = 0;
+    for (let k = 1; k < N; k++) { run += acc[k]; c[k] = run * step[k].w; }
+    return c;
+  };
+  const integrate = (cy: Float64Array, cx?: Float64Array, cyy?: Float64Array, cz?: Float64Array) => {
+    for (let k = 1; k < N; k++) {
+      const q = out[k - 1], st = step[k], c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+      out[k].yaw = wrap(q.yaw + st.dyaw + cy[k]);
+      out[k].x = q.x + st.bx * c + st.bz * s + (cx?.[k] ?? 0);
+      out[k].z = q.z - st.bx * s + st.bz * c + (cz?.[k] ?? 0);
+      out[k].y = q.y + st.dy + (cyy?.[k] ?? 0);
+    }
+  };
+  // 1) heading
+  const ry = L.map(({ i, j }) => wrap(wrap(truth[j].yaw - truth[i].yaw) - wrap(est[j].yaw - est[i].yaw)));
+  const cy = spread(solve(ry));
+  integrate(cy);
+  // 2) translation, with corrected heading
+  const ex: number[] = [], ey: number[] = [], ez: number[] = [];
+  for (const { i, j } of L) {
     const ei = out[i], ti = truth[i], tj = truth[j];
-    // rotation R(d)(x,z) = (x·cos d + z·sin d, −x·sin d + z·cos d) matches yaw = atan2(x, z)
-    const r = wrap(ei.yaw - ti.yaw), c = Math.cos(r), s = Math.sin(r);
-    const rx = tj.x - ti.x, rz = tj.z - ti.z;
-    const target = { x: ei.x + rx * c + rz * s, y: ei.y + (tj.y - ti.y), z: ei.z - rx * s + rz * c, yaw: wrap(ei.yaw + wrap(tj.yaw - ti.yaw)) };
-    const old = { ...out[j] };
-    const dx = target.x - old.x, dy = target.y - old.y, dz = target.z - old.z, dyaw = wrap(target.yaw - old.yaw);
-    for (let k = from + 1; k <= j; k++) {
-      const w = (k - from) / (j - from);
-      out[k].x += w * dx; out[k].y += w * dy; out[k].z += w * dz; out[k].yaw = wrap(out[k].yaw + w * dyaw);
-    }
-    const cc = Math.cos(dyaw), ss = Math.sin(dyaw);
-    for (let k = j + 1; k < out.length; k++) {
-      const q = out[k], qx = q.x - old.x, qz = q.z - old.z;
-      q.x = target.x + qx * cc + qz * ss; q.z = target.z - qx * ss + qz * cc; q.y += dy; q.yaw = wrap(q.yaw + dyaw);
-    }
+    const r = wrap(ei.yaw - ti.yaw), c = Math.cos(r), s = Math.sin(r), rx = tj.x - ti.x, rz = tj.z - ti.z;
+    ex.push(ei.x + rx * c + rz * s - out[j].x); ez.push(ei.z - rx * s + rz * c - out[j].z); ey.push(ei.y + (tj.y - ti.y) - out[j].y);
   }
+  integrate(cy, spread(solve(ex)), spread(solve(ey)), spread(solve(ez)));
   return out;
 }
 
