@@ -41,11 +41,11 @@ export interface Mission {
   world: WorldInfo;
   scenario: string;
   prep: { battery: boolean; storage: boolean; mount: 'handheld' | 'backpack' | null; assembled: boolean };
-  plan: { route: { x: number; z: number }[]; gcps: Gcp[] };
+  plan: { route: { x: number; z: number }[]; gcps: Gcp[]; method: 'LOCAL' | 'GCP' | 'RTK' };
   field: {
     traj: Trajectory; loops: LoopClosure[]; obs: GcpObs[]; cloud: SweepCloud;
     startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
-    device: SlamDevice | null; procErrors: number; camera: boolean;
+    device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[];
   };
   office: { optimized: Pose[] | null; fit: Fit | null; useGcp: Record<string, boolean> };
 }
@@ -54,8 +54,8 @@ export function newMission(project: string, device: Device, world: WorldInfo, sc
   return {
     project, device, world, scenario,
     prep: { battery: false, storage: false, mount: null, assembled: false },
-    plan: { route: [], gcps: [] },
-    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false },
+    plan: { route: [], gcps: [], method: 'GCP' },
+    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [] },
     office: { optimized: null, fit: null, useGcp: {} },
   };
 }

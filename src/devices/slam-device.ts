@@ -29,7 +29,7 @@ export class SlamDevice {
   state: State = 'off';
   config = { mode: 'GCP' as Mode, camera: true, gnss: false, carry: 'handheld' as 'handheld' | 'backpack' };
   battery = 100; storageMB = 256_000;
-  rtk = { fix: 0 as 0 | 1 | 4 | 5, sats: 0, hdop: 99, corrections: false, held: 0 };
+  rtk = { fix: 0 as 0 | 1 | 4 | 5, sats: 0, hdop: 99, corrections: false, held: 0, everFixed: false };
   timer = 0;                 // seconds left in the current timed step
   current: Project | null = null;
   projects: Project[] = [];
@@ -42,7 +42,7 @@ export class SlamDevice {
   on: { start?: () => void; stop?: () => void; gcp?: (id: string) => void; message?: (text: string, ok: boolean) => void } = {};
 
   private say(text: string, warn = false) { this.log.unshift({ t: Math.round(this.clock), text, warn }); this.log.length = Math.min(this.log.length, 60); this.on.message?.(text, !warn); }
-  private no(text: string) { this.errors++; this.hint = text; this.say(text, true); return false; }
+  no(text: string) { this.errors++; this.hint = text; this.say(text, true); return false; }
   get busy() { return ['initializing', 'starting', 'capturing', 'grabbing', 'checking', 'copying'].includes(this.state); }
   get sensorReady() { return this.sensor && this.clock - this.sensorAt >= TIMING.sensorWarm; }
 
@@ -88,7 +88,7 @@ export class SlamDevice {
   connectCorrections() {
     if (!this.wifi) return this.no('اتصل بالجهاز الأول.');
     if (!this.config.gnss) return this.no('التصحيحات (CORS / NTRIP) محتاجة Mode RTK.');
-    this.rtk.corrections = true; this.rtk.held = 0; this.say('CORS متوصل · DIFF YES. استنى FIX في مكان مكشوف.');
+    this.rtk.corrections = true; this.rtk.held = 0; this.rtk.everFixed = false; this.say('CORS متوصل · DIFF YES. استنى FIX في مكان مكشوف.');
     return true;
   }
 
@@ -153,8 +153,12 @@ export class SlamDevice {
     if (this.master && this.config.gnss) {
       if (!env.outdoor) { this.rtk = { ...this.rtk, fix: 0, sats: 3, hdop: 9.9, held: 0 }; }
       else if (!this.rtk.corrections) { this.rtk = { ...this.rtk, fix: 1, sats: 18, hdop: 1.6, held: 0 }; }
-      else { this.rtk.held += dt; this.rtk = { ...this.rtk, fix: this.rtk.held >= 8 ? 4 : 5, sats: 24, hdop: this.rtk.held >= 8 ? 0.9 : 1.4 }; }
-    } else this.rtk = { fix: 0, sats: 0, hdop: 99, corrections: this.rtk.corrections, held: 0 };
+      else {
+        // first fix needs ambiguity convergence; re-fix after a short outage (trees, eaves) is quick
+        this.rtk.held += dt; const fixed = this.rtk.held >= (this.rtk.everFixed ? 2 : 8);
+        this.rtk = { ...this.rtk, fix: fixed ? 4 : 5, sats: 24, hdop: fixed ? 0.9 : 1.4, everFixed: this.rtk.everFixed || fixed };
+      }
+    } else this.rtk = { fix: 0, sats: 0, hdop: 99, corrections: this.rtk.corrections, held: 0, everFixed: false };
 
     const timed = this.state === 'initializing' || this.state === 'starting' || this.state === 'grabbing';
     if (timed && (!env.still || (this.state !== 'grabbing' && !env.placed))) {

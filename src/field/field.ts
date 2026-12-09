@@ -84,6 +84,7 @@ export function enterField(ctx: Ctx) {
 
   // ----- the device: real operating procedure (power, phone, init, start, grab, stop) -----
   const dev = f.device = new SlamDevice();
+  dev.setMode(m.plan.method); dev.log.length = 0;
   let placed = false, still = true, recording = false, auto: { x: number; z: number }[] | null = null;
   let clock = 0, sweepAcc = 0, seq = 0, lastLoopT = -99, degeneracy = 1;
   const pending = new Map<number, number>(); // seq → pose index
@@ -125,12 +126,16 @@ export function enterField(ctx: Ctx) {
     $('phApp').querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => (t.hidden = t.dataset.tab !== b.dataset.t));
     paintPanel();
   }));
-  $('phMode').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => { dev.setMode(b.dataset.m as 'GCP'); paintPanel(); }));
+  $('phMode').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => { if (b.dataset.m !== m.plan.method) dev.no(`طريقة العمل اتحددت في التخطيط: ${m.plan.method}`); paintPanel(); }));
   $('phCam').querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => (b.onclick = () => { dev.setCamera(b.dataset.c === '1'); paintPanel(); }));
   $('phCors').onclick = () => { dev.connectCorrections(); paintPanel(); };
   $<HTMLInputElement>('phName').value = m.project;
   $('phInit').onclick = () => { dev.initSystem(env()); paintPanel(); };
-  $('phStart').onclick = () => { dev.start($<HTMLInputElement>('phName').value, env()); paintPanel(); };
+  const startProject = () => {
+    if (m.plan.method === 'RTK' && m.prep.mount !== 'backpack') return dev.no('RTK محتاج الجهاز على الظهر (backpack). اتجهز غلط في المكتب.');
+    return dev.start($<HTMLInputElement>('phName').value, env());
+  };
+  $('phStart').onclick = () => { startProject(); paintPanel(); };
   $('phGrab').onclick = () => { dev.grabGcp(nearestGcp()); paintPanel(); };
   $('phStop').onclick = () => { dev.stop(); paintPanel(); };
   $('phLeave').onclick = () => finish();
@@ -253,6 +258,7 @@ export function enterField(ctx: Ctx) {
           const i = detectLoop(f.traj.truth, j, 2, 30);
           if (i >= 0) { f.loops.push({ i, j }); lastLoopT = clock; sfx.loop(); ctx.toast('↻ Loop closure اتلقط'); }
         }
+        if (dev.config.gnss && dev.rtk.fix === 4) f.gnssFix.push(j);
         pending.set(++seq, j);
         worker!.postMessage({ type: 'sweep', seq, pose: f.traj.truth[j], spec });
       }
@@ -278,7 +284,7 @@ export function enterField(ctx: Ctx) {
   (window as any).__field = {
     dev, setPose(x: number, z: number, yaw = 0) { camera.position.set(x, groundAt(ctx, x, z) + EYE, z); camera.rotation.set(0, yaw, 0); },
     /** Full correct procedure up to recording. */
-    quickStart() { placed = true; still = true; dev.power('master'); fast(5.1); dev.power('sensor'); fast(15.1); dev.power('camera'); dev.connectWifi(WIFI.ssid, WIFI.password); dev.initSystem(env()); fast(2.2); dev.start(m.project, env()); fast(15.2); placed = false; },
+    quickStart() { placed = true; still = true; dev.power('master'); fast(5.1); dev.power('sensor'); fast(15.1); dev.power('camera'); dev.connectWifi(WIFI.ssid, WIFI.password); dev.initSystem(env()); fast(2.2); if (dev.config.gnss) { dev.connectCorrections(); fast(8.5); } startProject(); fast(15.2); placed = false; },
     grab() { return dev.grabGcp(nearestGcp()); }, stop: () => dev.stop(), finish, place: togglePlace, panel: togglePanel,
     walk(p: { x: number; z: number }[]) { auto = [...p]; }, get walking() { return !!auto?.length; }, get state() { return dev.state; }, get loops() { return f.loops.length; },
   };

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { $, fmtTime, type Ctx } from '../app/ctx';
 import { bestPoses, type Mission } from '../app/mission';
-import { applyLoopClosures, rmsError, type Pose } from '../core/slam/trajectory';
-import { fit4, apply, toCrs, hullCoverage, type ENH } from '../core/slam/georef';
+import { applyLoopClosures, applyGnss, rmsError, type Pose } from '../core/slam/trajectory';
+import { fit4, apply, toCrs, hullCoverage, SITE_CRS, type ENH } from '../core/slam/georef';
 import { writeLas } from '../core/formats/las';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
@@ -121,15 +121,31 @@ export function enterOffice(ctx: Ctx) {
       <div><dt>Loop closures</dt><dd>${f.loops.length}</dd></div><div><dt>Misclosure</dt><dd>${(misclosure(bestPoses(m)) * 100).toFixed(1)} cm</dd></div>`;
   };
   trajStats();
+  const method = m.plan.method;
   $('runOpt').onclick = () => {
+    if (method === 'RTK') {
+      if (!f.gnssFix.length) return ctx.toast('مفيش ولا لحظة RTK FIX في الرفع، فالـ GNSS مش هيصلّح حاجة');
+      const base = f.loops.length ? applyLoopClosures(f.traj.est, f.traj.truth, f.loops) : f.traj.est;
+      m.office.optimized = applyGnss(base, f.traj.truth, f.gnssFix, f.traj.truth.length);
+      m.office.fit = crsFit();
+      refresh(); trajStats(); sfx.success();
+      return ctx.toast(`✓ SLAM + GNSS: ${(100 * fixShare()).toFixed(0)}% من المسار كان FIX، والمسار بقى بإحداثيات المشروع`);
+    }
     if (!f.loops.length) return ctx.toast('مفيش loop closures: المسار ما رجعش على نفسه، فالدريفت مش هيتصلح');
     m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops);
     refresh(); trajStats(); sfx.success(); ctx.toast('✓ Optimization خلص: الخط الأخضر هو المسار المصحح');
   };
+  const fixShare = () => new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
+  // RTK output is already in the project CRS: the "fit" is just the CRS definition itself
+  const crsFit = () => ({ theta: SITE_CRS.rotDeg * Math.PI / 180, te: SITE_CRS.e0, tn: SITE_CRS.n0, th: SITE_CRS.h0, residuals: [], rms2d: 0, rms3d: 0 });
 
   // GCP georeferencing
   for (const o of f.obs) m.office.useGcp[o.id] ??= true;
   function renderGcp() {
+    $('gcpTip').textContent = method === 'GCP' ? 'قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.'
+      : method === 'RTK' ? `RTK: الإحداثيات جاية من الـ GNSS مباشرة. ${(100 * fixShare()).toFixed(0)}% من المسار كان FIX. شغّل Optimization من تبويب المسار.`
+      : 'LOCAL: الداتا في نظام محلي للجهاز، ومفيش ربط بإحداثيات المشروع.';
+    ($('runFit') as HTMLButtonElement).hidden = method !== 'GCP';
     const fit = m.office.fit;
     const used = f.obs.filter((o) => m.office.useGcp[o.id]);
     $('gcpTable').innerHTML = `<tr><th>استخدم</th><th>النقطة</th><th>dE</th><th>dN</th><th>dH</th><th>3D</th></tr>` +
@@ -191,12 +207,22 @@ export function scoreMission(m: Mission): Score {
   parts.push({ name: 'إجراءات تشغيل الجهاز', got: Math.max(0, 5 - errs), max: 5 });
   if (errs) notes.push(`عملت ${errs} غلطة في تشغيل الجهاز (ترتيب التشغيل، أو الحركة وقت الثبات، أو النسخ). راجع درس "الرفع في الموقع".`);
 
-  const used = f.obs.filter((o) => m.office.useGcp[o.id]);
-  const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
-  const gcpPts = Math.min(10, used.length * 2.5) + (hull >= 0.35 ? 5 : hull * 14);
-  parts.push({ name: 'نقاط التحكم', got: Math.round(gcpPts), max: 15 });
-  if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
-  if (hull < 0.35) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
+  const method = m.plan.method;
+  if (method === 'GCP') {
+    const used = f.obs.filter((o) => m.office.useGcp[o.id]);
+    const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
+    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= 0.35 ? 5 : hull * 14);
+    parts.push({ name: 'نقاط التحكم', got: Math.round(gcpPts), max: 15 });
+    if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
+    if (hull < 0.35) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
+  } else if (method === 'RTK') {
+    const share = new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
+    parts.push({ name: 'تغطية RTK FIX', got: Math.round(15 * Math.min(1, share / 0.7)), max: 15 });
+    notes.push(`${(share * 100).toFixed(0)}% من المسار كان RTK FIX.${share < 0.7 ? ' الأجزاء من غير FIX (جوه المبنى أو تحت الشجر) بتدريفت.' : ''}`);
+  } else {
+    parts.push({ name: 'الربط بالإحداثيات', got: 0, max: 15 });
+    notes.push('LOCAL: الداتا مش مربوطة بإحداثيات المشروع، والبريفنج كان طالبها.');
+  }
 
   parts.push({ name: 'Loop closure', got: f.loops.length ? (m.office.optimized ? 15 : 8) : 0, max: 15 });
   if (!f.loops.length) notes.push('ما رجعتش على مكان عديت عليه قبل كده، فالدريفت ما اتصلحش.');
@@ -211,16 +237,24 @@ export function scoreMission(m: Mission): Score {
   if (!indoor) notes.push('ما دخلتش المبنى، والدور الأرضي من جوه كان مطلوب.');
 
   let accuracy: number | null = null;
+  const accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (0.15 - a) / 0.12))); // full marks ≤ 3 cm, zero at 15 cm
   if (m.office.fit) {
     const poses = bestPoses(m);
     let s = 0;
     for (let k = 0; k < poses.length; k++) { const a = apply(m.office.fit, poses[k]), b = toCrs(f.traj.truth[k]); s += (a.e - b.e) ** 2 + (a.n - b.n) ** 2 + (a.h - b.h) ** 2; }
     accuracy = Math.sqrt(s / Math.max(1, poses.length));
-    parts.push({ name: 'الدقة النهائية', got: Math.round(40 * Math.max(0, Math.min(1, (0.15 - accuracy) / 0.12))), max: 40 }); // full marks ≤ 3 cm, zero at 15 cm
+    parts.push({ name: 'الدقة النهائية', got: accPts(accuracy), max: 40 });
     notes.push(accuracy <= 0.03 ? `✓ الدقة ${(accuracy * 100).toFixed(1)} سم: جوه المطلوب (3 سم).` : `الدقة ${(accuracy * 100).toFixed(1)} سم: أكبر من المطلوب (3 سم).`);
+  } else if (method === 'LOCAL' && f.traj.truth.length > 2) {
+    // relative accuracy: best rigid alignment of the local result to the truth, half marks (no project coordinates)
+    const poses = bestPoses(m), step = Math.max(1, Math.floor(poses.length / 400)), idx = [...poses.keys()].filter((k) => k % step === 0);
+    const fit = fit4(idx.map((k) => poses[k]), idx.map((k) => toCrs(f.traj.truth[k])));
+    accuracy = fit.rms3d;
+    parts.push({ name: 'الدقة النسبية (LOCAL)', got: Math.round(accPts(accuracy) / 2), max: 40 });
+    notes.push(`الدقة النسبية ${(accuracy * 100).toFixed(1)} سم، بس من غير إحداثيات المشروع فبتاخد نص الدرجة.`);
   } else {
     parts.push({ name: 'الدقة النهائية', got: 0, max: 40 });
-    notes.push('ما عملتش ربط بالـ GCPs، فالداتا مش في نظام إحداثيات المشروع.');
+    notes.push(method === 'RTK' ? 'ما شغلتش SLAM + GNSS في المعالجة، فالداتا مش في نظام إحداثيات المشروع.' : 'ما عملتش ربط بالـ GCPs، فالداتا مش في نظام إحداثيات المشروع.');
   }
   return { total: parts.reduce((s, p) => s + p.got, 0), accuracy, parts, notes };
 }

@@ -80,3 +80,17 @@ describe('LAS writer', () => {
     expect(x).toBeCloseTo(331260.5, 3);
   });
 });
+
+describe('GNSS-aided trajectory', () => {
+  it('holds cm-level where RTK is fixed and drifts again where it is not', async () => {
+    const { applyGnss } = await import('../src/core/slam/trajectory');
+    const w = walkSquare(4), tr = new Trajectory(5);
+    w.forEach((p) => tr.push(p, 2));
+    const half = w.length / 2, fixes = [...Array(half).keys()].filter((k) => k % 10 === 0); // fix only in the first half, 1 Hz
+    const out = applyGnss(tr.est, tr.truth, fixes);
+    const errAt = (a: Pose[], from: number, to: number) => rmsError(a.slice(from, to), tr.truth.slice(from, to));
+    expect(errAt(out, 0, half)).toBeLessThan(0.04);
+    expect(errAt(out, 0, half)).toBeLessThan(errAt(tr.est, 0, half));
+    expect(errAt(out, w.length - 50, w.length)).toBeGreaterThan(errAt(out, 0, half)); // no fix → drift resumes
+  });
+});

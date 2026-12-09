@@ -8,7 +8,7 @@ const VIEW = { x0: -24, x1: 24, z0: -20, z1: 26 };
 
 export interface PlanReport { length: number; time: number; closed: boolean; indoor: boolean; gcps: number; hull: number; farGcps: string[]; warnings: { ok: boolean; text: string }[] }
 
-export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number): PlanReport {
+export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number, method: 'LOCAL' | 'GCP' | 'RTK' = 'GCP', mount: string | null = 'handheld'): PlanReport {
   let length = 0;
   for (let i = 1; i < route.length; i++) length += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
   const closed = route.length > 2 && Math.hypot(route[0].x - route[route.length - 1].x, route[0].z - route[route.length - 1].z) < 3;
@@ -27,9 +27,14 @@ export function analysePlan(route: { x: number; z: number }[], gcps: { id: strin
   const w: PlanReport['warnings'] = [];
   w.push(closed ? { ok: true, text: 'المسار بيرجع لنقطة البداية (loop) ✓' } : { ok: false, text: 'المسار لازم يرجع لنقطة البداية عشان الـ loop closure.' });
   w.push(indoor ? { ok: true, text: 'المسار بيدخل المبنى ✓' } : { ok: false, text: 'المسار مش داخل المبنى، والدور الأرضي جزء من المطلوب.' });
-  w.push(gcps.length >= 4 ? { ok: true, text: `${gcps.length} نقاط تحكم ✓` } : { ok: false, text: `محتاج على الأقل 4 نقاط تحكم (عندك ${gcps.length}).` });
-  if (gcps.length >= 3) w.push(hull >= 0.35 ? { ok: true, text: `توزيع النقاط بيغطي ${(hull * 100).toFixed(0)}% من المنطقة ✓` } : { ok: false, text: `النقاط متجمعة: بتغطي ${(hull * 100).toFixed(0)}% بس. وزّعها على الأطراف.` });
-  if (farGcps.length) w.push({ ok: false, text: `النقاط ${farGcps.join('، ')} بعيدة عن المسار، مش هتعدي عليها.` });
+  if (method === 'GCP') {
+    w.push(gcps.length >= 4 ? { ok: true, text: `${gcps.length} نقاط تحكم ✓` } : { ok: false, text: `محتاج على الأقل 4 نقاط تحكم (عندك ${gcps.length}).` });
+    if (gcps.length >= 3) w.push(hull >= 0.35 ? { ok: true, text: `توزيع النقاط بيغطي ${(hull * 100).toFixed(0)}% من المنطقة ✓` } : { ok: false, text: `النقاط متجمعة: بتغطي ${(hull * 100).toFixed(0)}% بس. وزّعها على الأطراف.` });
+    if (farGcps.length) w.push({ ok: false, text: `النقاط ${farGcps.join('، ')} بعيدة عن المسار، مش هتعدي عليها.` });
+  } else if (method === 'RTK') {
+    w.push(mount === 'backpack' ? { ok: true, text: 'RTK على الظهر (backpack) ✓' } : { ok: false, text: 'RTK محتاج الجهاز على الظهر عشان هوائي الـ GNSS. ارجع التجهيز وغيّر طريقة الشيل.' });
+    if (indoor) w.push({ ok: false, text: 'جوه المبنى مفيش FIX: الدريفت هيرجع لحد ما تطلع. قصّر الجزء الداخلي واقفله بـ loop.' });
+  } else w.push({ ok: false, text: 'LOCAL مش هيدّي إحداثيات المشروع، والبريفنج طالبها.' });
   return { length, time: length / 1.0 + gcps.length * 15, closed, indoor, gcps: gcps.length, hull, farGcps, warnings: w };
 }
 
@@ -58,6 +63,9 @@ export function enterPlan(ctx: Ctx) {
   let mode: 'route' | 'gcp' = 'route';
   const hist: ('route' | 'gcp')[] = [];
   if (!m.plan.route.length) m.plan.route.push({ ...GATE });
+  const paintMethod = () => $('planMethod').querySelectorAll<HTMLButtonElement>('button').forEach((x) => x.classList.toggle('on', x.dataset.v === m.plan.method));
+  $('planMethod').querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => { m.plan.method = b.dataset.v as 'GCP'; paintMethod(); draw(); }));
+  paintMethod();
 
   const fit = () => {
     const r = cv.parentElement!.getBoundingClientRect();
@@ -96,7 +104,7 @@ export function enterPlan(ctx: Ctx) {
       g.beginPath(); g.moveTo(q.x, q.y - 11 * d); g.lineTo(q.x + 10 * d, q.y + 7 * d); g.lineTo(q.x - 10 * d, q.y + 7 * d); g.closePath(); g.fill(); g.stroke();
       g.fillStyle = '#0b0b0b'; g.font = `600 ${12 * d}px IBM Plex Mono`; g.fillText(p.id, q.x, q.y - 15 * d);
     }
-    const r = analysePlan(m.plan.route, m.plan.gcps, m.world.area);
+    const r = analysePlan(m.plan.route, m.plan.gcps, m.world.area, m.plan.method, m.prep.mount);
     $('planStats').innerHTML = `<div><dt>طول المسار</dt><dd>${r.length.toFixed(0)} m</dd></div><div><dt>الوقت المتوقع</dt><dd>${fmtTime(r.time)}</dd></div>
       <div><dt>نقاط التحكم</dt><dd>${r.gcps}</dd></div><div><dt>الذاكرة</dt><dd>${((r.time / 60) * m.device.slam!.mbPerMin).toFixed(0)} MB</dd></div>`;
     $('planWarn').innerHTML = r.warnings.map((w) => `<li class="${w.ok ? 'good' : ''}">${w.text}</li>`).join('');

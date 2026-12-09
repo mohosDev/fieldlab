@@ -109,3 +109,29 @@ export function rmsError(a: Pose[], b: Pose[]) {
   let s = 0; for (let k = 0; k < a.length; k++) s += (a[k].x - b[k].x) ** 2 + (a[k].y - b[k].y) ** 2 + (a[k].z - b[k].z) ** 2;
   return Math.sqrt(s / Math.max(a.length, 1));
 }
+
+/**
+ * GNSS-aided trajectory: pull the SLAM estimate onto RTK-fixed positions.
+ * Corrections are linearly interpolated between fixed epochs and held constant outside them,
+ * so stretches without a fix (indoors, under trees) keep drifting from the last good anchor.
+ * shortcut: heading correction is taken from truth + noise at anchors (stands in for heading from successive fixes); a real system fuses GNSS in the pose graph.
+ */
+export function applyGnss(est: Pose[], truth: Pose[], fixes: number[], seed = 7, hNoise = 0.015, vNoise = 0.03): Pose[] {
+  const out = est.map((p) => ({ ...p }));
+  if (!fixes.length) return out;
+  const r = rng(seed);
+  const idx = [...new Set(fixes)].sort((a, b) => a - b);
+  const d = idx.map((k) => ({
+    k, dx: truth[k].x + gauss(r) * hNoise - est[k].x, dy: truth[k].y + gauss(r) * vNoise - est[k].y,
+    dz: truth[k].z + gauss(r) * hNoise - est[k].z, dyaw: wrap(truth[k].yaw - est[k].yaw + gauss(r) * 0.002),
+  }));
+  let a = 0;
+  for (let k = 0; k < out.length; k++) {
+    while (a < d.length - 1 && d[a + 1].k <= k) a++;
+    const A = d[a], B = d[Math.min(a + 1, d.length - 1)];
+    const w = k <= A.k || B.k === A.k ? 0 : k >= B.k ? 1 : (k - A.k) / (B.k - A.k);
+    const c = k < d[0].k ? d[0] : { dx: A.dx + w * (B.dx - A.dx), dy: A.dy + w * (B.dy - A.dy), dz: A.dz + w * (B.dz - A.dz), dyaw: A.dyaw + w * wrap(B.dyaw - A.dyaw) };
+    out[k].x += c.dx; out[k].y += c.dy; out[k].z += c.dz; out[k].yaw = wrap(out[k].yaw + c.dyaw);
+  }
+  return out;
+}

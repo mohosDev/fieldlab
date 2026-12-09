@@ -141,6 +141,7 @@
     <div class="planstage card"><canvas id="planCanvas"></canvas></div>
     <aside class="card pad planside">
       <h2>التخطيط</h2>
+      <label class="field"><span>طريقة العمل</span><div class="seg" id="planMethod"><button data-v="LOCAL">LOCAL · محلي</button><button data-v="GCP">GCP · نقاط تحكم</button><button data-v="RTK">RTK · GNSS</button></div></label>
       <div class="seg" id="planMode"><button data-v="route" class="on">ارسم المسار</button><button data-v="gcp">نقطة تحكم</button></div>
       <p class="tip">كليك على الخريطة. المسار يبدأ عند البوابة، ولازم يلف حوالين المبنى ويرجع لنفس المكان. ونقاط التحكم وزّعها على الأطراف، مش كلها في حتة واحدة.</p>
       <dl class="derived" id="planStats"></dl>
@@ -240,7 +241,7 @@
         <button class="btn primary" id="runOpt">شغّل SLAM optimization</button>
       </div>
       <div id="tab-gcp" class="tab" hidden>
-        <p class="tip">قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.</p>
+        <p class="tip" id="gcpTip">قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.</p>
         <div class="tablewrap"><table id="gcpTable"></table></div>
         <dl class="derived" id="fitStats"></dl>
         <button class="btn primary" id="runFit">احسب الربط (4 parameters)</button>
