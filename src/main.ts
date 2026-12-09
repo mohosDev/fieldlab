@@ -102,10 +102,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') { colorMode = colorMode === 'intensity' ? 'station' : 'intensity'; stations.forEach(recolor); toast(colorMode === 'intensity' ? 'اللون: Intensity' : 'اللون: لون لكل وقفة'); }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
-canvas.addEventListener('click', () => {
-  if (!controls.isLocked) { if (!editing) controls.lock(); return; }
-  tryPlace();
-});
+// while pointer-locked, clicks land on the lock target (body), not the canvas
+canvas.addEventListener('click', () => { if (!controls.isLocked && !editing) controls.lock(); });
+document.addEventListener('mousedown', (e) => { if (controls.isLocked && e.button === 0) tryPlace(); });
 controls.addEventListener('lock', () => { $('placement').textContent = ''; });
 controls.addEventListener('unlock', () => { ghost.visible = false; $('placement').textContent = ''; });
 
