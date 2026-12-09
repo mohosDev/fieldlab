@@ -212,3 +212,4 @@ code { font: 13px var(--mono); background: var(--paper); border: 1.5px solid var
 #projectName, #nameChips .chip { direction: ltr; unicode-bidi: plaintext; font-family: var(--mono), var(--sans); }
 #projectName { text-align: left; }
 #projectName:placeholder-shown { text-align: right; }
+.host img { object-fit: contain; object-position: bottom; background: var(--lime-soft); image-rendering: pixelated; }
