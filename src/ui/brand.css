@@ -221,7 +221,7 @@ code { font: 13px var(--mono); background: var(--paper); border: 1.5px solid var
 .devkeys .keys { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0 0 10px; }
 .pwr { display: flex; align-items: center; gap: 8px; justify-content: flex-start; direction: ltr; }
 .pwr i { width: 12px; height: 12px; border: 2px solid var(--ink); background: #ddd; }
-.pwr.on i { background: var(--lime); box-shadow: 0 0 6px var(--lime); }
+.pwr.on i { background: var(--lime); }
 .pwr.wait i { background: #ffc83d; }
 .devlog { list-style: none; padding: 0; margin: 8px 0 0; max-height: 160px; overflow: auto; font: 12px var(--mono), var(--sans); }
 .devlog li { padding: 2px 0; border-bottom: 1px dashed #ccc; }
@@ -229,7 +229,7 @@ code { font: 13px var(--mono); background: var(--paper); border: 1.5px solid var
 .phone { width: 300px; border-radius: 0; background: var(--paper); }
 .phonebar { display: flex; justify-content: space-between; background: var(--ink); color: var(--paper); padding: 6px 10px; font: 12px var(--mono); direction: ltr; }
 .phbody { padding: 12px; display: grid; gap: 10px; direction: ltr; text-align: left; }
-.phbody h4 { margin: 0; }
+.phbody h3 { margin: 0; font-size: 15px; }
 .nets { display: grid; gap: 6px; }
 .nets button.on { background: var(--lime); }
 .projlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 13px var(--mono), var(--sans); }
