@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { checkStation } from '../src/scan/station';
+import { checkStation } from '../src/core/tls-station';
 
 const wall = new MeshBVH(new THREE.BoxGeometry(4, 3, 0.2).translate(0, 1.5, 0));
 const up = new THREE.Vector3(0, 1, 0);

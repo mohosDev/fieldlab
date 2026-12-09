@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { SCANNERS, grid, spacingAt, rangeSigma, scanTime, formatDuration } from '../src/scan/spec';
-import { MATERIALS, returnProbability, intensity, noiseFactor, rng, gauss, effectiveMaxRange } from '../src/scan/physics';
+import { SCANNERS, grid, spacingAt, rangeSigma, scanTime, formatDuration } from '../src/core/tls-spec';
+import { MATERIALS, returnProbability, intensity, noiseFactor, rng, gauss, effectiveMaxRange } from '../src/core/physics';
 
 const phase = SCANNERS[0];
 

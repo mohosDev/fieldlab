@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-09T10:22:13.998Z",
+        "reason": "Hosam Design System v0.2 defines Canvas #F5F5EF as its official background token; brand-mandated, not a reflex choice"
+      }
+    ]
+  }
+}

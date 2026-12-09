@@ -1,7 +1,7 @@
 // Procedural training site: a two-storey villa in a garden.
 // Every mesh carries userData.mat = a key of MATERIALS, which drives the laser physics.
 import * as THREE from 'three';
-import { MATERIALS } from '../scan/physics';
+import { MATERIALS } from '../core/physics';
 
 const tex = (name: string, repeat: number) => {
   const t = new THREE.TextureLoader().load(`/textures/${name}_diff.jpg`);
