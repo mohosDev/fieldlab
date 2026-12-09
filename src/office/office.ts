@@ -8,6 +8,7 @@ import { fit4, apply, toCrs, hullCoverage, type ENH } from '../core/slam/georef'
 import { writeLas } from '../core/formats/las';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
+import { sfx } from '../ui/audio';
 
 // ---------- transfer ----------
 export function enterTransfer(ctx: Ctx) {
@@ -17,7 +18,7 @@ export function enterTransfer(ctx: Ctx) {
   $<HTMLButtonElement>('toOffice').disabled = true;
   ctx.frame = (dt) => {
     t += dt; ($('xferBar') as HTMLElement).style.width = `${Math.min(100, (t / total) * 100)}%`;
-    if (t >= total) { $<HTMLButtonElement>('toOffice').disabled = false; ctx.frame = null; }
+    if (t >= total) { sfx.success(); $<HTMLButtonElement>('toOffice').disabled = false; ctx.frame = null; }
   };
   $('toOffice').onclick = () => ctx.go('office');
 }
@@ -104,7 +105,7 @@ export function enterOffice(ctx: Ctx) {
   $('runOpt').onclick = () => {
     if (!f.loops.length) return ctx.toast('مفيش loop closures: المسار ما رجعش على نفسه، فالدريفت مش هيتصلح');
     m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops);
-    refresh(); trajStats(); ctx.toast('✓ Optimization خلص: الخط الأخضر هو المسار المصحح');
+    refresh(); trajStats(); sfx.success(); ctx.toast('✓ Optimization خلص: الخط الأخضر هو المسار المصحح');
   };
 
   // GCP georeferencing
@@ -131,7 +132,7 @@ export function enterOffice(ctx: Ctx) {
     const src = used.map(({ k }) => gcpMeasured(m, k, poses));
     const dst = used.map(({ o }) => knownCoord(o.id, m.plan.gcps.find((g) => g.id === o.id)!));
     m.office.fit = fit4(src, dst);
-    renderGcp(); ctx.toast(`✓ الربط اتحسب · RMS ${(m.office.fit.rms3d * 100).toFixed(1)} سم`);
+    renderGcp(); sfx.success(); ctx.toast(`✓ الربط اتحسب · RMS ${(m.office.fit.rms3d * 100).toFixed(1)} سم`);
   };
 
   // export

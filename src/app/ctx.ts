@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { MeshBVH } from 'three-mesh-bvh';
 import type { Mission } from './mission';
 
-export type Screen = 'launcher' | 'devices' | 'worlds' | 'briefing' | 'prep' | 'plan' | 'field' | 'transfer' | 'office' | 'report' | 'settings' | 'about';
+export type Screen = 'launcher' | 'newproject' | 'tech' | 'lesson' | 'academy' | 'devices' | 'worlds' | 'briefing' | 'prep' | 'plan' | 'field' | 'transfer' | 'office' | 'report' | 'settings' | 'about';
 
 /** Shared app context handed to every stage module. */
 export interface Ctx {

@@ -3,7 +3,9 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { MeshBVH, acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSite, bakeForScan } from './world/site';
-import { DEVICES, WORLDS } from './devices/catalog';
+import { DEVICES, WORLDS_BY_DEVICE, ENV_LABEL, type Env } from './devices/catalog';
+import { TECH, ACADEMY, NAME_HINT, nameSuggestions, type Slide } from './shell/lessons';
+import { sfx } from './ui/audio';
 import { newMission } from './app/mission';
 import { $, type Ctx, type Screen } from './app/ctx';
 import { enterPlan } from './shell/plan';
@@ -61,7 +63,7 @@ const ctx: Ctx = {
 
 // ---------- router ----------
 const STAGES: [Screen, string][] = [['prep', 'التجهيز'], ['plan', 'التخطيط'], ['field', 'الرفع'], ['transfer', 'النقل'], ['office', 'المعالجة'], ['report', 'التقييم']];
-const SHELL: Screen[] = ['launcher', 'devices', 'worlds', 'briefing', 'settings', 'about'];
+const MENU: Screen[] = ['launcher', 'newproject', 'devices', 'tech', 'lesson', 'academy', 'worlds', 'briefing', 'prep', 'settings', 'about', 'report'];
 let current: Screen = 'launcher';
 function go(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach((el) => (el.hidden = el.id !== `s-${s}`));
@@ -69,13 +71,18 @@ function go(s: Screen) {
   const idx = STAGES.findIndex(([k]) => k === s);
   const bar = $('stages'); bar.hidden = idx < 0;
   bar.innerHTML = STAGES.map(([, label], i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${i + 1}. ${label}</span>`).join('');
-  if (SHELL.includes(s) || s === 'prep') attract();
-  ({ devices: renderDevices, worlds: renderWorlds, briefing: renderBriefing, prep: renderPrep, plan: () => enterPlan(ctx), field: () => enterField(ctx), transfer: () => enterTransfer(ctx), office: () => enterOffice(ctx), report: () => enterReport(ctx) } as Partial<Record<Screen, () => void>>)[s]?.();
+  $('backdrop').hidden = !MENU.includes(s); // static artwork behind menus; the 3D world only shows in the field/office
+  sfx.open();
+  ({ newproject: renderNewProject, devices: renderDevices, tech: renderTech, academy: renderAcademy, worlds: renderWorlds, briefing: renderBriefing, prep: renderPrep, plan: () => enterPlan(ctx), field: () => enterField(ctx), transfer: () => enterTransfer(ctx), office: () => enterOffice(ctx), report: () => enterReport(ctx) } as Partial<Record<Screen, () => void>>)[s]?.();
 }
 document.addEventListener('click', (e) => {
-  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-go]');
+  const el = e.target as HTMLElement;
+  if (el.closest('button, .chip')) sfx.click();
+  const t = el.closest<HTMLElement>('[data-go]');
   if (t) go(t.dataset.go as Screen);
 });
+document.addEventListener('mouseover', (e) => { const b = (e.target as HTMLElement).closest('.btn:not(:disabled), .pick:not(:disabled)'); if (b && b !== lastHover) sfx.hover(); lastHover = b; });
+let lastHover: Element | null = null;
 
 let toastTimer = 0;
 function toast(text: string) {
@@ -85,35 +92,84 @@ function toast(text: string) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (t!.hidden = true), 2800);
 }
 
-// attract mode: slow orbit behind the menus
-function attract() {
-  site.visible = true; sky.visible = true; scene.background = null;
-  ctx.frame = () => {
-    const a = (performance.now() / 1000) * 0.05 + 0.6;
-    camera.position.set(Math.sin(a) * 34, 13, Math.cos(a) * 34); camera.lookAt(0, 3, 0);
-  };
-}
+const soundBtn = $('soundToggle');
+const paintSound = () => (soundBtn.textContent = sfx.settings.muted ? '🔇' : '🔊');
+soundBtn.onclick = () => { sfx.set({ muted: !sfx.settings.muted }); paintSound(); };
+paintSound();
 
 // ---------- shell screens ----------
-let pickDevice = DEVICES[0], pickWorld = '', pickScenario = '';
+let pickDevice = DEVICES[0], pickWorld = '', pickScenario = '', pickEnv: Env | 'all' = 'all', projectName = '';
+function renderNewProject() {
+  $('nameHint').textContent = NAME_HINT;
+  const inp = $<HTMLInputElement>('projectName');
+  $('nameChips').innerHTML = nameSuggestions().map((n) => `<button class="chip" data-n="${n}">${n}</button>`).join('');
+  $('nameChips').querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) => (b.onclick = () => { inp.value = b.dataset.n!; inp.focus(); }));
+  setTimeout(() => inp.focus(), 50);
+}
+$('toCategories').onclick = () => { projectName = $<HTMLInputElement>('projectName').value.trim() || nameSuggestions()[0]; go('devices'); };
 function renderDevices() {
   $('deviceGrid').innerHTML = DEVICES.map((d) => `
     <button class="card pick ${d.id === pickDevice.id ? 'on' : ''}" data-dev="${d.id}" ${d.available ? '' : 'disabled'}>
-      <span class="fam">${d.family}${d.available ? '' : ' · قريبًا'}</span><strong>${d.name}</strong><p>${d.blurb}</p></button>`).join('');
-  $('deviceGrid').querySelectorAll<HTMLButtonElement>('[data-dev]').forEach((b) => (b.onclick = () => { pickDevice = DEVICES.find((d) => d.id === b.dataset.dev)!; go('worlds'); }));
+      <div class="art"><img src="${d.img}" alt="" class="${d.img.endsWith('.png') ? 'pixel' : ''}"></div>
+      <span class="fam">${d.family}${d.available ? '' : ' · قريبًا'}</span><strong>${d.name}</strong><p>${d.blurb}</p>
+      <div class="envs">${d.envs.map((e) => `<span>${ENV_LABEL[e]}</span>`).join('')}</div></button>`).join('');
+  $('deviceGrid').querySelectorAll<HTMLButtonElement>('[data-dev]').forEach((b) => (b.onclick = () => { pickDevice = DEVICES.find((d) => d.id === b.dataset.dev)!; pickWorld = pickScenario = ''; pickEnv = 'all'; go('tech'); }));
+}
+function renderTech() {
+  $<HTMLImageElement>('techImg').src = pickDevice.img;
+  $('techFam').textContent = pickDevice.family; $('techTitle').textContent = pickDevice.name;
+}
+$('techLearn').onclick = () => playLesson(TECH[pickDevice.id] ?? [], `اتعلم ${pickDevice.name}`, 'worlds');
+$('techSkip').onclick = () => go('worlds');
+
+// lesson player shared by the tech primer and the academy
+let lesson: { slides: Slide[]; i: number; kicker: string; exit: Screen; onDone?: () => void } | null = null;
+function playLesson(slides: Slide[], kicker: string, exit: Screen, onDone?: () => void) { lesson = { slides, i: 0, kicker, exit, onDone }; go('lesson'); paintLesson(); }
+function paintLesson() {
+  const l = lesson!, sl = l.slides[l.i];
+  $('lsKicker').textContent = `${l.kicker} · ${l.i + 1}/${l.slides.length}`;
+  $('lsTitle').textContent = sl.title; $('lsBody').innerHTML = sl.body;
+  const img = $<HTMLImageElement>('lsImg'); img.src = sl.img ?? ''; img.parentElement!.style.display = sl.img ? '' : 'none';
+  $('s-lesson').querySelector('.lesson')!.classList.toggle('noimg', !sl.img);
+  $('lsDots').innerHTML = l.slides.map((_, k) => `<i class="${k <= l.i ? 'on' : ''}"></i>`).join('');
+  $<HTMLButtonElement>('lsPrev').disabled = l.i === 0;
+  $('lsNext').textContent = l.i === l.slides.length - 1 ? 'خلصت ✓' : 'التالي';
+}
+$('lsPrev').onclick = () => { if (lesson && lesson.i > 0) { lesson.i--; paintLesson(); } };
+$('lsNext').onclick = () => {
+  if (!lesson) return;
+  if (lesson.i < lesson.slides.length - 1) { lesson.i++; paintLesson(); return; }
+  sfx.success(); lesson.onDone?.(); go(lesson.exit);
+};
+$('lsExit').onclick = () => lesson && go(lesson.exit);
+const doneMods = new Set<string>(JSON.parse(localStorage.getItem('fl.academy') || '[]'));
+function renderAcademy() {
+  $('academyGrid').innerHTML = ACADEMY.map((m, i) => {
+    const img = m.slides.find((s) => s.img)?.img;
+    return `<button class="card pick mod ${doneMods.has(m.id) ? 'done' : ''}" data-m="${m.id}">
+      ${img ? `<div class="art"><img src="${img}" alt="" style="max-height:none;width:100%;height:100%;object-fit:cover"></div>` : ''}
+      <span class="fam">الدرس ${i + 1} · ${m.minutes} دقايق · ${m.slides.length} شرايح${doneMods.has(m.id) ? ' · ✓ خلص' : ''}</span><strong>${m.title}</strong></button>`;
+  }).join('');
+  $('academyGrid').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => {
+    const m = ACADEMY.find((x) => x.id === b.dataset.m)!;
+    playLesson(m.slides, m.title, 'academy', () => { doneMods.add(m.id); localStorage.setItem('fl.academy', JSON.stringify([...doneMods])); });
+  }));
 }
 function renderWorlds() {
-  $('worldGrid').innerHTML = pickDevice.maps.map((id) => {
-    const w = WORLDS[id];
-    return `<div class="card pick ${pickWorld === id ? 'on' : ''}"><span class="fam">MAP</span><strong>${w.name}</strong><p>${w.blurb}</p>
-      <div class="chips">${w.scenarios.map((s) => `<button class="chip ${pickWorld === id && pickScenario === s.id ? 'on' : ''}" data-w="${id}" data-s="${s.id}" ${s.available ? '' : 'disabled'}>${s.name}</button>`).join('')}</div></div>`;
-  }).join('') + `<div class="card pick" style="opacity:.5"><span class="fam">MAP · قريبًا</span><strong>مبنى إداري متعدد الأدوار</strong><p>سلالم، وممرات طويلة فقيرة في الملامح، وربط الأدوار.</p></div>
-    <div class="card pick" style="opacity:.5"><span class="fam">MAP · قريبًا</span><strong>نفق</strong><p>أصعب بيئة للـ SLAM: تكرار، ومفيش GNSS.</p></div>`;
+  const all = WORLDS_BY_DEVICE[pickDevice.id] ?? [];
+  const envs = pickDevice.envs;
+  $('envTabs').innerHTML = (envs.length > 1 ? [['all', 'الكل'], ...envs.map((e) => [e, ENV_LABEL[e]])] : []).map(([k, l]) => `<button data-e="${k}" class="${pickEnv === k ? 'on' : ''}">${l}</button>`).join('');
+  $('envTabs').querySelectorAll<HTMLButtonElement>('[data-e]').forEach((b) => (b.onclick = () => { pickEnv = b.dataset.e as Env | 'all'; renderWorlds(); }));
+  const list = all.filter((w) => pickEnv === 'all' || w.env.includes(pickEnv as Env));
+  $('worldGrid').innerHTML = list.map((w) => `<div class="card pick ${pickWorld === w.id ? 'on' : ''}" style="${w.available ? '' : 'opacity:.5'}">
+      ${w.img ? `<div class="art"><img src="${w.img}" alt="" style="max-height:none;width:100%;height:100%;object-fit:cover"></div>` : ''}
+      <span class="fam">${w.env.map((e) => ENV_LABEL[e]).join(' + ')}${w.available ? '' : ' · قريبًا'}</span><strong>${w.name}</strong><p>${w.blurb}</p>
+      <div class="chips">${w.scenarios.map((s) => `<button class="chip ${pickWorld === w.id && pickScenario === s.id ? 'on' : ''}" data-w="${w.id}" data-s="${s.id}" ${s.available ? '' : 'disabled'}>${s.name}</button>`).join('')}</div></div>`).join('');
   $('worldGrid').querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => (b.onclick = () => { pickWorld = b.dataset.w!; pickScenario = b.dataset.s!; renderWorlds(); }));
   $<HTMLButtonElement>('toBriefing').disabled = !pickScenario;
 }
 $('toBriefing').onclick = () => {
-  ctx.mission = newMission($<HTMLInputElement>('projectName').value || 'مشروع', pickDevice, WORLDS[pickWorld], pickScenario);
+  ctx.mission = newMission(projectName || nameSuggestions()[0], pickDevice, WORLDS_BY_DEVICE[pickDevice.id].find((w) => w.id === pickWorld)!, pickScenario);
   go('briefing');
 };
 function renderBriefing() {
@@ -123,7 +179,7 @@ function renderBriefing() {
 }
 function renderPrep() {
   const p = ctx.mission!.prep;
-  const mark = (id: string, ok: boolean, text: string) => { $(id).classList.toggle('ok', ok); $(id).querySelector('.result')!.textContent = text; };
+  const mark = (id: string, ok: boolean, text: string) => { sfx.beep(); $(id).classList.toggle('ok', ok); $(id).querySelector('.result')!.textContent = text; };
   const refresh = () => { $<HTMLButtonElement>('toPlan').disabled = !(p.battery && p.storage && p.mount && p.assembled); };
   $('ckBattery').querySelector('button')!.onclick = () => { p.battery = true; mark('ckBattery', true, '✓ 100% · حوالي 90 دقيقة'); refresh(); };
   $('ckStorage').querySelector('button')!.onclick = () => { p.storage = true; mark('ckStorage', true, '✓ 231 GB فاضية · حوالي 21 ساعة رفع'); refresh(); };
@@ -138,9 +194,12 @@ function renderPrep() {
 $('toPlan').onclick = () => go('plan');
 $<HTMLSelectElement>('setQuality').value = settings.quality;
 $<HTMLInputElement>('setSens').value = String(settings.sens);
+$<HTMLInputElement>('setVol').value = String(sfx.settings.volume);
+$('setVol').oninput = (e) => { sfx.set({ volume: +(e.target as HTMLInputElement).value, muted: false }); paintSound(); };
+$('setVol').onchange = () => sfx.success();
 $('setQuality').onchange = (e) => { settings.quality = (e.target as HTMLSelectElement).value; localStorage.setItem('fl.quality', settings.quality); toast('هيتطبق بعد إعادة التحميل'); };
 $('setSens').oninput = (e) => { settings.sens = +(e.target as HTMLInputElement).value; localStorage.setItem('fl.sens', String(settings.sens)); };
-$('retry').onclick = () => { ctx.mission = null; pickScenario = ''; go('devices'); };
+$('retry').onclick = () => { ctx.mission = null; pickScenario = ''; go('newproject'); };
 
 // ---------- loop ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }

@@ -12,37 +12,92 @@
   <!-- Mission stage bar -->
   <nav id="stages" class="stages" hidden></nav>
 
+  <!-- Static menu backdrop (replaces the moving 3D orbit behind menus) -->
+  <div id="backdrop" class="backdrop"></div>
+
   <!-- 0. Launcher -->
   <section id="s-launcher" class="screen launcher">
-    <div class="brandblock">
-      <p class="eyebrow">FIELDLAB · v0.2</p>
-      <h1>محاكي<br /><span class="mark">المسح الميداني</span></h1>
-      <p class="lede">من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
+    <div class="launchcol">
+      <div class="brandblock">
+        <p class="eyebrow">FIELDLAB · v0.3</p>
+        <h1>محاكي<br /><span class="mark">المسح الميداني</span></h1>
+        <p class="lede">من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
+      </div>
+      <div class="menu">
+        <button class="btn primary big" data-go="newproject">مشروع جديد</button>
+        <button class="btn big" data-go="academy">المسار التعليمي</button>
+        <button class="btn big" disabled>استكمال <small>قريبًا</small></button>
+        <button class="btn big" data-go="settings">الإعدادات</button>
+        <button class="btn big" data-go="about">عن البرنامج</button>
+      </div>
     </div>
-    <div class="menu">
-      <button class="btn primary big" data-go="devices">ابدأ مهمة جديدة</button>
-      <button class="btn big" disabled>استكمال <small>قريبًا</small></button>
-      <button class="btn big" disabled>الأكاديمية <small>قريبًا</small></button>
-      <button class="btn big" disabled>المشاريع <small>قريبًا</small></button>
-      <button class="btn big" data-go="settings">الإعدادات</button>
-      <button class="btn big" data-go="about">عن البرنامج</button>
+    <aside class="host card">
+      <img src="/img/hosam.jpg" alt="م. محمد حسام" />
+      <div><b>م. محمد حسام</b><p>أهلًا بيك. هنتعلم المسح الميداني خطوة بخطوة، من أول ما تمسك الجهاز لحد ما تسلّم الداتا.</p></div>
+    </aside>
+    <button id="soundToggle" class="btn soundbtn" title="الصوت">🔊</button>
+  </section>
+
+  <!-- New project -->
+  <section id="s-newproject" class="screen page center" hidden>
+    <div class="card pad narrow wide">
+      <p class="eyebrow">مشروع جديد</p>
+      <h2>اسم المشروع</h2>
+      <label class="field"><span>الاسم</span><input id="projectName" placeholder="مثلًا: 20261209_Villa_Ext_SLAM_01" /></label>
+      <div class="hintbox">
+        <b>اختياري: نظّم أسماءك</b>
+        <p>اسم بالصيغة دي بيترتب لوحده في الأرشيف: <code id="nameHint"></code></p>
+        <div class="chips" id="nameChips"></div>
+      </div>
+      <div class="row"><button class="btn" data-go="launcher">رجوع</button><button class="btn primary" id="toCategories">التالي: فئة التدريب</button></div>
     </div>
   </section>
 
-  <!-- 1. Device select -->
+  <!-- 1. Training category -->
   <section id="s-devices" class="screen page" hidden>
-    <header class="pagehead"><button class="btn" data-go="launcher">رجوع</button><h2>اختار الجهاز</h2></header>
-    <div id="deviceGrid" class="grid"></div>
+    <header class="pagehead"><button class="btn" data-go="newproject">رجوع</button><h2>اختار فئة التدريب</h2></header>
+    <div id="deviceGrid" class="grid cats"></div>
+  </section>
+
+  <!-- Learn the technology, or skip -->
+  <section id="s-tech" class="screen page center" hidden>
+    <div class="card pad narrow wide techgate">
+      <img id="techImg" alt="" />
+      <div>
+        <p class="eyebrow" id="techFam"></p>
+        <h2 id="techTitle"></h2>
+        <p class="lede">قبل ما تبدأ: تحب تفهم التقنية بتشتغل إزاي؟ حوالي 5 دقايق بالصور، وهتفرق معاك جدًا في التقييم.</p>
+        <div class="row"><button class="btn primary big" id="techLearn">اتعلم التقنية</button><button class="btn big" id="techSkip">تخطّى للتشغيل</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Lesson player (shared by tech primer + academy) -->
+  <section id="s-lesson" class="screen page center" hidden>
+    <div class="card lesson">
+      <div class="lessonimg"><img id="lsImg" alt="" /></div>
+      <div class="lessonbody">
+        <p class="eyebrow" id="lsKicker"></p>
+        <h2 id="lsTitle"></h2>
+        <div id="lsBody" class="lsbody"></div>
+        <div class="dots" id="lsDots"></div>
+        <div class="row"><button class="btn" id="lsPrev">السابق</button><button class="btn primary" id="lsNext">التالي</button></div>
+        <button class="linkbtn" id="lsExit">خروج</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Academy -->
+  <section id="s-academy" class="screen page" hidden>
+    <header class="pagehead"><button class="btn" data-go="launcher">رجوع</button><h2>المسار التعليمي</h2><span class="sub">شرح المحاكي وتشغيله ومحتوياته كاملة</span></header>
+    <div id="academyGrid" class="grid"></div>
   </section>
 
   <!-- 2. World + scenario -->
   <section id="s-worlds" class="screen page" hidden>
-    <header class="pagehead"><button class="btn" data-go="devices">رجوع</button><h2>الخريطة والسيناريو</h2></header>
+    <header class="pagehead"><button class="btn" data-go="devices">رجوع</button><h2>الخريطة والسيناريو</h2><div class="seg" id="envTabs"></div></header>
     <div id="worldGrid" class="grid"></div>
-    <div class="card pad formrow">
-      <label class="field"><span>اسم المشروع</span><input id="projectName" value="فيلا · رفع 01" /></label>
-      <button id="toBriefing" class="btn primary big" disabled>التالي: Briefing</button>
-    </div>
+    <button id="toBriefing" class="btn primary big fitbtn" disabled>التالي: Briefing</button>
   </section>
 
   <!-- 3. Briefing -->
@@ -98,7 +153,7 @@
   <!-- 6. Field HUD -->
   <section id="s-field" class="screen hud" hidden>
     <div class="card devscreen">
-      <div class="devtop"><b id="dvName" dir="ltr">R8+</b><span id="dvState" class="pill">جاهز</span></div>
+      <div class="devtop"><b id="dvName" dir="ltr">SLAM Scanner</b><span id="dvState" class="pill">جاهز</span></div>
       <dl>
         <div><dt>الوقت</dt><dd id="dvTime">0:00</dd></div>
         <div><dt>المسافة</dt><dd id="dvDist">0 m</dd></div>
@@ -171,6 +226,7 @@
     <div class="card pad narrow">
       <h2>الإعدادات</h2>
       <label class="field"><span>الجرافيكس</span><select id="setQuality"><option value="high">عالي</option><option value="med">متوسط</option><option value="low">منخفض</option></select></label>
+      <label class="field"><span>الصوت</span><input id="setVol" type="range" min="0" max="1" step="0.05" /></label>
       <label class="field"><span>حساسية الماوس</span><input id="setSens" type="range" min="0.3" max="2" step="0.1" value="1" /></label>
       <label class="field"><span>اللغة</span><select id="setLang"><option value="ar">العربية</option><option value="en" disabled>English (قريبًا)</option></select></label>
       <button class="btn primary" data-go="launcher">حفظ ورجوع</button>

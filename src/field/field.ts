@@ -5,6 +5,7 @@ import { $, fmtTime, type Ctx } from '../app/ctx';
 import { detectLoop } from '../core/slam/trajectory';
 import { groundAt, GATE } from '../shell/plan';
 import type { Mission } from '../app/mission';
+import { sfx } from '../ui/audio';
 
 const IMU_SECONDS = 15;
 const EYE = 1.7;
@@ -85,7 +86,7 @@ export function enterField(ctx: Ctx) {
   const pending = new Map<number, number>(); // seq → pose index
   const dvState = $('dvState');
   $('dvName').textContent = m.device.name;
-  const setState = (s: typeof state) => { state = s; dvState.textContent = { idle: 'جاهز', init: 'تهيئة IMU', rec: '● REC', done: 'خلص' }[s]; dvState.className = 'pill' + (s === 'rec' ? ' rec' : ''); $('imuBox').hidden = s !== 'init'; };
+  const setState = (s: typeof state) => { state = s; dvState.textContent = { idle: 'جاهز', init: 'تهيئة IMU', rec: '● REC', done: 'خلص' }[s]; dvState.className = 'pill' + (s === 'rec' ? ' rec' : ''); $('imuBox').hidden = s !== 'init'; sfx.hum(s === 'rec'); if (s === 'init') sfx.spinUp(); if (s === 'rec') sfx.recStart(); };
   setState('idle');
   ctx.toast('كليك عشان تتحكم، واقف ثابت عشان تهيئة الـ IMU');
 
@@ -107,12 +108,12 @@ export function enterField(ctx: Ctx) {
   };
 
   function recordGcp() {
-    if (state !== 'rec') return ctx.toast('لازم تكون بتسجل');
+    if (state !== 'rec') return sfx.warn(), ctx.toast('لازم تكون بتسجل');
     const here = m.plan.gcps.map((g) => ({ g, d: Math.hypot(g.x - camera.position.x, g.z - camera.position.z) })).sort((a, b) => a.d - b.d)[0];
-    if (!here || here.d > 0.8) return ctx.toast('قرّب من نقطة التحكم (أقل من 80 سم)');
+    if (!here || here.d > 0.8) return sfx.warn(), ctx.toast('قرّب من نقطة التحكم (أقل من 80 سم)');
     if (f.obs.some((o) => o.id === here.g.id)) return ctx.toast(`${here.g.id} متسجلة قبل كده`);
     f.obs.push({ id: here.g.id, pose: f.traj.truth.length - 1 });
-    ctx.toast(`✓ اتسجلت ${here.g.id}`);
+    sfx.beep(); ctx.toast(`✓ اتسجلت ${here.g.id}`);
   }
   function stop() {
     if (state !== 'rec') return;
@@ -168,7 +169,7 @@ export function enterField(ctx: Ctx) {
         const j = f.traj.truth.length - 1;
         if (clock - lastLoopT > 5) {
           const i = detectLoop(f.traj.truth, j, 2, 30);
-          if (i >= 0) { f.loops.push({ i, j }); lastLoopT = clock; ctx.toast('↻ Loop closure اتلقط'); }
+          if (i >= 0) { f.loops.push({ i, j }); lastLoopT = clock; sfx.loop(); ctx.toast('↻ Loop closure اتلقط'); }
         }
         pending.set(++seq, j);
         worker!.postMessage({ type: 'sweep', seq, pose: f.traj.truth[j], spec });
