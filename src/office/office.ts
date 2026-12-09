@@ -9,18 +9,37 @@ import { writeLas } from '../core/formats/las';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
 import { sfx } from '../ui/audio';
+import { USBS } from '../devices/slam-device';
 
 // ---------- transfer ----------
 export function enterTransfer(ctx: Ctx) {
-  const m = ctx.mission!, mb = (m.field.duration / 60) * m.device.slam!.mbPerMin;
-  $('xferInfo').textContent = `${mb.toFixed(0)} MB · ${m.field.cloud.count.toLocaleString('en')} نقطة · ${m.field.traj.truth.length} pose · USB 3 (حوالي 80 MB/s)`;
-  const total = Math.max(2, mb / 80); let t = 0;
+  const m = ctx.mission!, dev = m.field.device;
   $<HTMLButtonElement>('toOffice').disabled = true;
-  ctx.frame = (dt) => {
-    t += dt; ($('xferBar') as HTMLElement).style.width = `${Math.min(100, (t / total) * 100)}%`;
-    if (t >= total) { sfx.success(); $<HTMLButtonElement>('toOffice').disabled = false; ctx.frame = null; }
-  };
   $('toOffice').onclick = () => ctx.go('office');
+  if (!dev) { $<HTMLButtonElement>('toOffice').disabled = false; return; }
+  const pick = new Set(dev.projects.filter((p) => !p.copied).map((p) => p.id));
+  const env = { still: true, placed: true, outdoor: false, x: 0, z: 0 };
+  const paint = () => {
+    $('xferUsb').innerHTML = USBS.map((u, i) => `<button class="chip ${dev.usb?.label === u.label ? 'on' : ''}" data-u="${i}">${u.label} · ${u.format}</button>`).join('');
+    $('xferUsb').querySelectorAll<HTMLButtonElement>('[data-u]').forEach((b) => (b.onclick = () => { dev.insertUsb(USBS[+b.dataset.u!]); paint(); }));
+    $('xferProjects').innerHTML = dev.projects.map((p) => `<li><label><input type="checkbox" data-p="${p.id}" ${pick.has(p.id) ? 'checked' : ''}> ${p.name}</label><span>${(p.sizeMB / 1024).toFixed(2)} GB · ${p.camera ? 'LiDAR+Camera' : 'LiDAR'}${p.copied ? ' · ✓ copied' : ''}</span></li>`).join('');
+    $('xferProjects').querySelectorAll<HTMLInputElement>('[data-p]').forEach((c) => (c.onchange = () => { c.checked ? pick.add(c.dataset.p!) : pick.delete(c.dataset.p!); }));
+    $('xferInfo').textContent = dev.usb ? `${dev.usb.label} · ${dev.usb.format} · فاضي ${(dev.usb.freeMB / 1024).toFixed(1)} GB` : 'مفيش وحدة تخزين متوصلة';
+  };
+  dev.on = { message: (t, ok) => { ctx.toast(t); ok ? sfx.beep() : sfx.warn(); } };
+  $('xferCopy').onclick = () => { dev.copy([...pick]); paint(); };
+  $('xferEject').onclick = () => { if (dev.ejectUsb()) paint(); };
+  ($('xferBar') as HTMLElement).style.width = '0%';
+  paint();
+  ctx.frame = (dt) => {
+    const was = dev.state;
+    dev.tick(dt, env);
+    if (dev.state === 'copying' || was === 'copying') ($('xferBar') as HTMLElement).style.width = `${dev.copyProgress * 100}%`;
+    if (was === 'copying' && dev.state !== 'copying') {
+      paint(); m.field.procErrors = dev.errors;
+      if (dev.projects.some((p) => p.copied)) { sfx.success(); $<HTMLButtonElement>('toOffice').disabled = false; }
+    }
+  };
 }
 
 /** Surveyed coordinates of a GCP: truth + GNSS RTK noise (1 cm H, 2 cm V), deterministic per point. */
@@ -167,7 +186,10 @@ export function scoreMission(m: Mission): Score {
   const f = m.field, notes: string[] = [];
   const parts: Score['parts'] = [];
   const prepOk = m.prep.battery && m.prep.storage && !!m.prep.mount && m.prep.assembled;
-  parts.push({ name: 'التجهيز', got: prepOk ? 10 : 0, max: 10 });
+  parts.push({ name: 'التجهيز', got: prepOk ? 5 : 0, max: 5 });
+  const errs = f.procErrors;
+  parts.push({ name: 'إجراءات تشغيل الجهاز', got: Math.max(0, 5 - errs), max: 5 });
+  if (errs) notes.push(`عملت ${errs} غلطة في تشغيل الجهاز (ترتيب التشغيل، أو الحركة وقت الثبات، أو النسخ). راجع درس "الرفع في الموقع".`);
 
   const used = f.obs.filter((o) => m.office.useGcp[o.id]);
   const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);

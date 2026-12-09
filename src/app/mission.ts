@@ -2,6 +2,7 @@
 import { Trajectory, type LoopClosure, type Pose } from '../core/slam/trajectory';
 import type { Fit } from '../core/slam/georef';
 import type { Device, WorldInfo } from '../devices/catalog';
+import type { SlamDevice } from '../devices/slam-device';
 
 export const MAX_POINTS = 3_000_000; // shortcut: in-memory cap per mission; stream to IndexedDB for longer jobs
 
@@ -44,6 +45,7 @@ export interface Mission {
   field: {
     traj: Trajectory; loops: LoopClosure[]; obs: GcpObs[]; cloud: SweepCloud;
     startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
+    device: SlamDevice | null; procErrors: number; camera: boolean;
   };
   office: { optimized: Pose[] | null; fit: Fit | null; useGcp: Record<string, boolean> };
 }
@@ -53,7 +55,7 @@ export function newMission(project: string, device: Device, world: WorldInfo, sc
     project, device, world, scenario,
     prep: { battery: false, storage: false, mount: null, assembled: false },
     plan: { route: [], gcps: [] },
-    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0 },
+    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false },
     office: { optimized: null, fit: null, useGcp: {} },
   };
 }

@@ -164,20 +164,65 @@
       </dl>
       <div class="track"><span>Tracking</span><div class="meter"><i id="dvTrack"></i></div></div>
     </div>
-    <div id="imuBox" class="card imubox" hidden><b>تهيئة IMU</b><p>متتحركش</p><div class="progress"><i id="imuBar"></i></div></div>
+    <div id="imuBox" class="card imubox" hidden><b id="imuTitle">ثبات</b><p id="imuText">متتحركش</p><div class="progress"><i id="imuBar"></i></div></div>
+    <!-- Device keys + phone app. Tab opens it (releases the mouse). -->
+    <div id="devPanel" class="devpanel" hidden>
+      <div class="card pad devkeys">
+        <h3>الجهاز</h3>
+        <div class="keys">
+          <button class="btn pwr" data-pwr="master"><i></i>MASTER</button>
+          <button class="btn pwr" data-pwr="sensor"><i></i>SENSOR</button>
+          <button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button>
+        </div>
+        <button class="btn" id="dpPlace">حط الجهاز على الأرض <kbd>F</kbd></button>
+        <p class="tip" id="dpHint"></p>
+        <ol class="devlog" id="dpLog"></ol>
+      </div>
+      <div class="card phone">
+        <div class="phonebar"><span>📱 Phone</span><span id="phWifi">Wi-Fi ✕</span></div>
+        <div id="phConnect" class="phbody">
+          <h4>Wi-Fi</h4>
+          <div id="phNets" class="nets"></div>
+          <label class="field"><span>Password</span><input id="phPass" type="password" /></label>
+          <button class="btn primary" id="phJoin">Connect</button>
+          <p class="tip">الباسورد في دليل الجهاز: <code id="phManual"></code></p>
+        </div>
+        <div id="phApp" class="phbody" hidden>
+          <div class="seg" id="phTabs"><button data-t="status" class="on">Status</button><button data-t="config">Config</button><button data-t="project">Project</button></div>
+          <div data-tab="status"><dl class="derived" id="phStatus"></dl></div>
+          <div data-tab="config" hidden>
+            <label class="field"><span>Work mode</span><div class="seg" id="phMode"><button data-m="LOCAL">LOCAL</button><button data-m="GCP">GCP</button><button data-m="RTK">RTK</button></div></label>
+            <label class="field"><span>Camera</span><div class="seg" id="phCam"><button data-c="1">ON</button><button data-c="0">OFF</button></div></label>
+            <button class="btn" id="phCors">Connect CORS</button>
+          </div>
+          <div data-tab="project" hidden>
+            <label class="field"><span>Project</span><input id="phName" /></label>
+            <div class="row"><button class="btn" id="phInit">Init System</button><button class="btn primary" id="phStart">Start</button></div>
+            <div class="row"><button class="btn" id="phGrab">Grab GCP <kbd>G</kbd></button><button class="btn" id="phStop">Stop <kbd>Enter</kbd></button></div>
+            <ul class="projlist" id="phProjects"></ul>
+            <button class="btn primary" id="phLeave" disabled>ارجع المكتب بالداتا</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="fieldPrompt" class="placement"></div>
     <div class="crosshair"></div>
     <div id="toast" class="toast" hidden></div>
-    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>G</kbd> سجّل نقطة تحكم · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> إنهاء الرفع</div>
+    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز والموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
   </section>
 
   <!-- 7. Transfer -->
   <section id="s-transfer" class="screen page center" hidden>
-    <div class="card pad narrow">
-      <h2>نقل الداتا</h2>
-      <p id="xferInfo"></p>
+    <div class="card pad narrow wide">
+      <h2>نقل الداتا من الجهاز</h2>
+      <p class="tip">وصّل الجهاز بالكمبيوتر، ودخّل وحدة تخزين، واختار المشاريع، واعمل Copy.</p>
+      <h4>وحدة التخزين</h4>
+      <div class="chips" id="xferUsb"></div>
+      <h4>المشاريع على الجهاز</h4>
+      <ul class="projlist" id="xferProjects"></ul>
+      <div class="row"><button class="btn primary" id="xferCopy">Copy</button><button class="btn" id="xferEject">Eject</button></div>
       <div class="progress"><i id="xferBar"></i></div>
-      <p class="tip">متشيلش الكابل أثناء النقل. الملف ممكن يبوظ.</p>
+      <p id="xferInfo" class="tip"></p>
       <button id="toOffice" class="btn primary big" disabled>افتح برنامج المعالجة</button>
     </div>
   </section>
