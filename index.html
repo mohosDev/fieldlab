@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FIELDLAB · محاكي المسح الليزري</title>
+  <link rel="stylesheet" href="/src/ui/brand.css" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- Start screen -->
+  <section id="home" class="home">
+    <div class="home-card">
+      <p class="eyebrow">FIELDLAB · v0.1</p>
+      <h1>اتعلم ترفع بالليزر<br /><span class="mark">زي المحترفين</span></h1>
+      <p class="lede">موقع حقيقي، جهاز بمواصفات حقيقية، وسحابة نقاط بتتبني قدامك. حط الوقفة، اضبط الجهاز، وابدأ السكان.</p>
+      <label class="field"><span>اسم المشروع</span><input id="projectName" value="فيلا · تدريب 01" /></label>
+      <button id="start" class="btn primary big">ابدأ في الموقع</button>
+      <ul class="keys">
+        <li><kbd>W A S D</kbd> حركة</li><li><kbd>ماوس</kbd> نظر</li><li><kbd>Shift</kbd> جري</li>
+        <li><kbd>كليك</kbd> حط الترايبود</li><li><kbd>V</kbd> السحابة</li><li><kbd>Esc</kbd> وقف</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Field HUD -->
+  <section id="hud" class="hud" hidden>
+    <div class="card stats">
+      <div class="title" id="hudProject">—</div>
+      <dl>
+        <div><dt>الوقفات</dt><dd id="hudStations">0</dd></div>
+        <div><dt>النقاط</dt><dd id="hudPoints">0</dd></div>
+        <div><dt>وقت الرفع</dt><dd id="hudTime">0:00</dd></div>
+        <div><dt>حجم الداتا</dt><dd id="hudSize">0 KB</dd></div>
+      </dl>
+    </div>
+    <div class="card minimap"><div class="label">خريطة</div><div id="minimapSlot" class="slot"></div></div>
+    <div id="placement" class="placement"></div>
+    <div class="crosshair"></div>
+    <div id="toast" class="toast" hidden></div>
+    <div class="hint">كليك للتحكم · <kbd>كليك</kbd> حط وقفة · <kbd>V</kbd> السحابة · <kbd>C</kbd> لون · <kbd>Esc</kbd> وقف</div>
+  </section>
+
+  <!-- Scanner panel (docked, never hides the scene) -->
+  <aside id="panel" class="panel card" hidden>
+    <header><span class="badge" id="panelStation">وقفة 1</span><h2>إعدادات الجهاز</h2></header>
+    <label class="field"><span>الجهاز</span><select id="model"></select></label>
+    <div class="field"><span>المسافة بين النقط <small>mm @ 10 m</small></span><div id="spacing" class="seg"></div></div>
+    <div class="field"><span>الكاميرا</span><div id="camera" class="seg">
+      <button data-v="off">بدون</button><button data-v="on">عادية</button><button data-v="hdr">HDR</button></div></div>
+    <dl class="derived">
+      <div><dt>Resolution</dt><dd id="dRes">—</dd></div>
+      <div><dt>النقاط</dt><dd id="dPts">—</dd></div>
+      <div><dt>المدى</dt><dd id="dRange">—</dd></div>
+      <div><dt>الدقة</dt><dd id="dAcc">—</dd></div>
+      <div><dt>الوقت</dt><dd id="dTime">—</dd></div>
+      <div><dt>الحجم</dt><dd id="dSize">—</dd></div>
+    </dl>
+    <p class="coach" id="coach"></p>
+    <div class="row">
+      <button id="cancel" class="btn">شيل الوقفة</button>
+      <button id="scan" class="btn primary">ابدأ السكان</button>
+    </div>
+  </aside>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
