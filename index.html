@@ -3,66 +3,187 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FIELDLAB · محاكي المسح الليزري</title>
+  <title>FIELDLAB · محاكي المسح الميداني</title>
   <link rel="stylesheet" href="/src/ui/brand.css" />
 </head>
 <body>
   <canvas id="view"></canvas>
 
-  <!-- Start screen -->
-  <section id="home" class="home">
-    <div class="home-card">
-      <p class="eyebrow">FIELDLAB · v0.1</p>
-      <h1>اتعلم ترفع بالليزر<br /><span class="mark">زي المحترفين</span></h1>
-      <p class="lede">موقع حقيقي، جهاز بمواصفات حقيقية، وسحابة نقاط بتتبني قدامك. حط الوقفة، اضبط الجهاز، وابدأ السكان.</p>
-      <label class="field"><span>اسم المشروع</span><input id="projectName" value="فيلا · تدريب 01" /></label>
-      <button id="start" class="btn primary big">ابدأ في الموقع</button>
-      <ul class="keys">
-        <li><kbd>W A S D</kbd> حركة</li><li><kbd>ماوس</kbd> نظر</li><li><kbd>Shift</kbd> جري</li>
-        <li><kbd>كليك</kbd> حط الترايبود</li><li><kbd>V</kbd> السحابة</li><li><kbd>Esc</kbd> وقف</li>
-      </ul>
+  <!-- Mission stage bar -->
+  <nav id="stages" class="stages" hidden></nav>
+
+  <!-- 0. Launcher -->
+  <section id="s-launcher" class="screen launcher">
+    <div class="brandblock">
+      <p class="eyebrow">FIELDLAB · v0.2</p>
+      <h1>محاكي<br /><span class="mark">المسح الميداني</span></h1>
+      <p class="lede">من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
+    </div>
+    <div class="menu">
+      <button class="btn primary big" data-go="devices">ابدأ مهمة جديدة</button>
+      <button class="btn big" disabled>استكمال <small>قريبًا</small></button>
+      <button class="btn big" disabled>الأكاديمية <small>قريبًا</small></button>
+      <button class="btn big" disabled>المشاريع <small>قريبًا</small></button>
+      <button class="btn big" data-go="settings">الإعدادات</button>
+      <button class="btn big" data-go="about">عن البرنامج</button>
     </div>
   </section>
 
-  <!-- Field HUD -->
-  <section id="hud" class="hud" hidden>
-    <div class="card stats">
-      <div class="title" id="hudProject">—</div>
-      <dl>
-        <div><dt>الوقفات</dt><dd id="hudStations">0</dd></div>
-        <div><dt>النقاط</dt><dd id="hudPoints">0</dd></div>
-        <div><dt>وقت الرفع</dt><dd id="hudTime">0:00</dd></div>
-        <div><dt>حجم الداتا</dt><dd id="hudSize">0 KB</dd></div>
-      </dl>
+  <!-- 1. Device select -->
+  <section id="s-devices" class="screen page" hidden>
+    <header class="pagehead"><button class="btn" data-go="launcher">رجوع</button><h2>اختار الجهاز</h2></header>
+    <div id="deviceGrid" class="grid"></div>
+  </section>
+
+  <!-- 2. World + scenario -->
+  <section id="s-worlds" class="screen page" hidden>
+    <header class="pagehead"><button class="btn" data-go="devices">رجوع</button><h2>الخريطة والسيناريو</h2></header>
+    <div id="worldGrid" class="grid"></div>
+    <div class="card pad formrow">
+      <label class="field"><span>اسم المشروع</span><input id="projectName" value="فيلا · رفع 01" /></label>
+      <button id="toBriefing" class="btn primary big" disabled>التالي: Briefing</button>
     </div>
-    <div class="card minimap"><div class="label">خريطة</div><div id="minimapSlot" class="slot"></div></div>
-    <div id="placement" class="placement"></div>
+  </section>
+
+  <!-- 3. Briefing -->
+  <section id="s-briefing" class="screen page" hidden>
+    <header class="pagehead"><button class="btn" data-go="worlds">رجوع</button><h2 id="briefTitle">Briefing</h2></header>
+    <div class="two">
+      <div class="card pad">
+        <h3>المطلوب</h3>
+        <ul class="goals">
+          <li>رفع كامل للمبنى من بره والدور الأرضي من جوه.</li>
+          <li>دقة نهائية بعد الربط أحسن من <b>3 سم</b> في نظام إحداثيات المشروع.</li>
+          <li>على الأقل <b>4 نقاط تحكم</b> موزعة حوالين المنطقة، وتتسجل أثناء الرفع.</li>
+          <li>ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.</li>
+          <li>سلّم ملف <b>LAS</b> متربط وتقرير.</li>
+        </ul>
+      </div>
+      <div class="card pad">
+        <h3>مراحل المهمة</h3>
+        <ol id="stageList" class="stagelist"></ol>
+      </div>
+    </div>
+    <button class="btn primary big" data-go="prep">ابدأ: التجهيز</button>
+  </section>
+
+  <!-- 4. Prep -->
+  <section id="s-prep" class="screen page" hidden>
+    <header class="pagehead"><h2>التجهيز</h2><span class="sub">قبل ما تتحرك من المكتب</span></header>
+    <div class="grid three">
+      <div class="card pad check" id="ckBattery"><h3>البطارية</h3><p>اتأكد إنها مشحونة. البطارية الواحدة بتكفي حوالي <b>90 دقيقة</b> رفع.</p><button class="btn">افحص</button><div class="result"></div></div>
+      <div class="card pad check" id="ckStorage"><h3>الذاكرة</h3><p>كل دقيقة رفع حوالي <b>180 MB</b>. اتأكد إن فيه مساحة فاضية.</p><button class="btn">افحص</button><div class="result"></div></div>
+      <div class="card pad check" id="ckMount"><h3>طريقة الشيل</h3><p>باليد للأماكن الضيقة والسلالم، وعلى الظهر للمساحات الكبيرة والوقت الطويل.</p>
+        <div class="seg"><button data-v="handheld">باليد</button><button data-v="backpack">على الظهر</button></div><div class="result"></div></div>
+      <div class="card pad check" id="ckAssemble"><h3>التركيب</h3><p>ركّب الرأس على المقبض، واقفل الـ lock، ووصّل الكابل.</p><button class="btn">ركّب</button><div class="result"></div></div>
+      <div class="card pad"><h3>في الموقع</h3><p>أول ما توصل لازم تسيب الجهاز <b>ثابت 15 ثانية</b> عشان يعمل تهيئة للـ IMU. لو اتحركت، التهيئة هتبوظ وهتبدأ من الأول.</p></div>
+    </div>
+    <button id="toPlan" class="btn primary big" disabled>التالي: التخطيط</button>
+  </section>
+
+  <!-- 5. Plan -->
+  <section id="s-plan" class="screen planlayout" hidden>
+    <div class="planstage card"><canvas id="planCanvas"></canvas></div>
+    <aside class="card pad planside">
+      <h2>التخطيط</h2>
+      <div class="seg" id="planMode"><button data-v="route" class="on">ارسم المسار</button><button data-v="gcp">نقطة تحكم</button></div>
+      <p class="tip">كليك على الخريطة. المسار يبدأ عند البوابة، ولازم يلف حوالين المبنى ويرجع لنفس المكان. ونقاط التحكم وزّعها على الأطراف، مش كلها في حتة واحدة.</p>
+      <dl class="derived" id="planStats"></dl>
+      <ul class="warnings" id="planWarn"></ul>
+      <div class="row"><button class="btn" id="planUndo">تراجع</button><button class="btn" id="planClear">امسح</button></div>
+      <button class="btn primary big" id="toField">روح الموقع</button>
+    </aside>
+  </section>
+
+  <!-- 6. Field HUD -->
+  <section id="s-field" class="screen hud" hidden>
+    <div class="card devscreen">
+      <div class="devtop"><b id="dvName" dir="ltr">R8+</b><span id="dvState" class="pill">جاهز</span></div>
+      <dl>
+        <div><dt>الوقت</dt><dd id="dvTime">0:00</dd></div>
+        <div><dt>المسافة</dt><dd id="dvDist">0 m</dd></div>
+        <div><dt>النقاط</dt><dd id="dvPts">0</dd></div>
+        <div><dt>GCPs</dt><dd id="dvGcp">0</dd></div>
+        <div><dt>البطارية</dt><dd id="dvBat">100%</dd></div>
+        <div><dt>الذاكرة</dt><dd id="dvMem">0 MB</dd></div>
+      </dl>
+      <div class="track"><span>Tracking</span><div class="meter"><i id="dvTrack"></i></div></div>
+    </div>
+    <div id="imuBox" class="card imubox" hidden><b>تهيئة IMU</b><p>متتحركش</p><div class="progress"><i id="imuBar"></i></div></div>
+    <div id="fieldPrompt" class="placement"></div>
     <div class="crosshair"></div>
     <div id="toast" class="toast" hidden></div>
-    <div class="hint">كليك للتحكم · <kbd>كليك</kbd> حط وقفة · <kbd>V</kbd> السحابة · <kbd>C</kbd> لون · <kbd>Esc</kbd> وقف</div>
+    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>G</kbd> سجّل نقطة تحكم · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> إنهاء الرفع</div>
   </section>
 
-  <!-- Scanner panel (docked, never hides the scene) -->
-  <aside id="panel" class="panel card" hidden>
-    <header><span class="badge" id="panelStation">وقفة 1</span><h2>إعدادات الجهاز</h2></header>
-    <label class="field"><span>الجهاز</span><select id="model"></select></label>
-    <div class="field"><span>المسافة بين النقط <small>mm @ 10 m</small></span><div id="spacing" class="seg"></div></div>
-    <div class="field"><span>الكاميرا</span><div id="camera" class="seg">
-      <button data-v="off">بدون</button><button data-v="on">عادية</button><button data-v="hdr">HDR</button></div></div>
-    <dl class="derived">
-      <div><dt>Resolution</dt><dd id="dRes">—</dd></div>
-      <div><dt>النقاط</dt><dd id="dPts">—</dd></div>
-      <div><dt>المدى</dt><dd id="dRange">—</dd></div>
-      <div><dt>الدقة</dt><dd id="dAcc">—</dd></div>
-      <div><dt>الوقت</dt><dd id="dTime">—</dd></div>
-      <div><dt>الحجم</dt><dd id="dSize">—</dd></div>
-    </dl>
-    <p class="coach" id="coach"></p>
-    <div class="row">
-      <button id="cancel" class="btn">شيل الوقفة</button>
-      <button id="scan" class="btn primary">ابدأ السكان</button>
+  <!-- 7. Transfer -->
+  <section id="s-transfer" class="screen page center" hidden>
+    <div class="card pad narrow">
+      <h2>نقل الداتا</h2>
+      <p id="xferInfo"></p>
+      <div class="progress"><i id="xferBar"></i></div>
+      <p class="tip">متشيلش الكابل أثناء النقل. الملف ممكن يبوظ.</p>
+      <button id="toOffice" class="btn primary big" disabled>افتح برنامج المعالجة</button>
     </div>
-  </aside>
+  </section>
+
+  <!-- 8. Office -->
+  <section id="s-office" class="screen" hidden>
+    <aside class="card pad officeside">
+      <h2>المعالجة</h2>
+      <div class="seg tabs" id="officeTabs">
+        <button data-v="traj" class="on">المسار</button><button data-v="gcp">الربط</button><button data-v="export">التصدير</button>
+      </div>
+      <div id="tab-traj" class="tab">
+        <p class="tip">الخط الأحمر هو المسار زي ما الجهاز حسبه أثناء الرفع. شغّل الـ optimization عشان يستخدم الـ loop closures ويصلّح الدريفت.</p>
+        <dl class="derived" id="trajStats"></dl>
+        <button class="btn primary" id="runOpt">شغّل SLAM optimization</button>
+      </div>
+      <div id="tab-gcp" class="tab" hidden>
+        <p class="tip">قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.</p>
+        <div class="tablewrap"><table id="gcpTable"></table></div>
+        <dl class="derived" id="fitStats"></dl>
+        <button class="btn primary" id="runFit">احسب الربط (4 parameters)</button>
+      </div>
+      <div id="tab-export" class="tab" hidden>
+        <p class="tip">الملف بيطلع بإحداثيات المشروع لو عملت الربط، ولو لأ بيطلع بإحداثيات محلية.</p>
+        <button class="btn" id="exLas">نزّل LAS</button>
+        <button class="btn" id="exTraj">نزّل المسار CSV</button>
+        <button class="btn primary big" id="toReport">سلّم واعرض التقييم</button>
+      </div>
+      <div class="row small"><button class="btn" id="ofColor">اللون</button><button class="btn" id="ofReal">اعرض الحقيقة</button></div>
+    </aside>
+  </section>
+
+  <!-- 9. Report -->
+  <section id="s-report" class="screen page center" hidden>
+    <div class="card pad narrow wide">
+      <h2>التقييم</h2>
+      <div class="score"><span id="scoreNum">0</span><small>/100</small></div>
+      <dl class="derived" id="reportStats"></dl>
+      <ul class="warnings" id="reportNotes"></ul>
+      <div class="row"><button class="btn" data-go="launcher">القائمة الرئيسية</button><button class="btn primary" id="retry">مهمة جديدة</button></div>
+    </div>
+  </section>
+
+  <!-- Settings / About (modal) -->
+  <section id="s-settings" class="screen page center" hidden>
+    <div class="card pad narrow">
+      <h2>الإعدادات</h2>
+      <label class="field"><span>الجرافيكس</span><select id="setQuality"><option value="high">عالي</option><option value="med">متوسط</option><option value="low">منخفض</option></select></label>
+      <label class="field"><span>حساسية الماوس</span><input id="setSens" type="range" min="0.3" max="2" step="0.1" value="1" /></label>
+      <label class="field"><span>اللغة</span><select id="setLang"><option value="ar">العربية</option><option value="en" disabled>English (قريبًا)</option></select></label>
+      <button class="btn primary" data-go="launcher">حفظ ورجوع</button>
+    </div>
+  </section>
+  <section id="s-about" class="screen page center" hidden>
+    <div class="card pad narrow">
+      <h2>عن FIELDLAB</h2>
+      <p>منصة تدريب على المسح الميداني: SLAM الأول، وبعده TLS والدرون والتوتال ستيشن والـ GNSS.</p>
+      <p class="tip">الخامات: Poly Haven (CC0). الخطوط: IBM Plex (OFL). المحرك: Three.js (MIT).</p>
+      <button class="btn" data-go="launcher">رجوع</button>
+    </div>
+  </section>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

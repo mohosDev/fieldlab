@@ -1,0 +1,212 @@
+// Office stages: data transfer, processing (optimization + georeferencing), export, report.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { $, fmtTime, type Ctx } from '../app/ctx';
+import { bestPoses, type Mission } from '../app/mission';
+import { applyLoopClosures, rmsError, type Pose } from '../core/slam/trajectory';
+import { fit4, apply, toCrs, hullCoverage, type ENH } from '../core/slam/georef';
+import { writeLas } from '../core/formats/las';
+import { rng, gauss } from '../core/physics';
+import { gcpMeasured } from '../field/field';
+
+// ---------- transfer ----------
+export function enterTransfer(ctx: Ctx) {
+  const m = ctx.mission!, mb = (m.field.duration / 60) * m.device.slam!.mbPerMin;
+  $('xferInfo').textContent = `${mb.toFixed(0)} MB · ${m.field.cloud.count.toLocaleString('en')} نقطة · ${m.field.traj.truth.length} pose · USB 3 (حوالي 80 MB/s)`;
+  const total = Math.max(2, mb / 80); let t = 0;
+  $<HTMLButtonElement>('toOffice').disabled = true;
+  ctx.frame = (dt) => {
+    t += dt; ($('xferBar') as HTMLElement).style.width = `${Math.min(100, (t / total) * 100)}%`;
+    if (t >= total) { $<HTMLButtonElement>('toOffice').disabled = false; ctx.frame = null; }
+  };
+  $('toOffice').onclick = () => ctx.go('office');
+}
+
+/** Surveyed coordinates of a GCP: truth + GNSS RTK noise (1 cm H, 2 cm V), deterministic per point. */
+export function knownCoord(id: string, g: { x: number; y: number; z: number }): ENH {
+  const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  const t = toCrs(g);
+  return { e: t.e + gauss(r) * 0.01, n: t.n + gauss(r) * 0.01, h: t.h + gauss(r) * 0.02 };
+}
+
+// ---------- office ----------
+let orbit: OrbitControls | null = null;
+export function enterOffice(ctx: Ctx) {
+  const m = ctx.mission!, f = m.field;
+  const { scene, camera, site } = ctx;
+  scene.getObjectByName('fieldDress')?.removeFromParent();
+  scene.getObjectByName('officeDress')?.removeFromParent();
+  const dress = new THREE.Group(); dress.name = 'officeDress'; scene.add(dress);
+  site.visible = false; scene.getObjectByName('sky')!.visible = false; scene.background = new THREE.Color(0x111111);
+
+  const n = f.cloud.count;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true }));
+  pts.frustumCulled = false; dress.add(pts);
+  let colorBy: 'intensity' | 'height' = 'intensity';
+  const tmp = { x: 0, y: 0, z: 0 }, col = new THREE.Color();
+  const refresh = () => {
+    const poses = bestPoses(m), pos = geo.attributes.position as THREE.BufferAttribute, cc = geo.attributes.color as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) {
+      f.cloud.place(i, poses, tmp); pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
+      if (colorBy === 'intensity') { const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
+      else col.setHSL(0.66 - Math.min(1, Math.max(0, tmp.y / 9)) * 0.66, 0.8, 0.5);
+      cc.setXYZ(i, col.r, col.g, col.b);
+    }
+    pos.needsUpdate = cc.needsUpdate = true;
+    drawPaths();
+  };
+  const pathLine = (poses: Pose[], color: number, name: string) => {
+    dress.getObjectByName(name)?.removeFromParent();
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(poses.map((p) => new THREE.Vector3(p.x, p.y + 0.05, p.z))), new THREE.LineBasicMaterial({ color, depthTest: false }));
+    l.name = name; l.renderOrder = 2; dress.add(l);
+  };
+  let showTruth = false;
+  function drawPaths() {
+    pathLine(f.traj.est, 0xe5484d, 'pEst');
+    if (m.office.optimized) pathLine(m.office.optimized, 0xb8f03c, 'pOpt');
+    dress.getObjectByName('pTrue')?.removeFromParent();
+    if (showTruth) pathLine(f.traj.truth, 0xffffff, 'pTrue');
+  }
+  refresh();
+
+  orbit?.dispose();
+  orbit = new OrbitControls(camera, ctx.renderer.domElement);
+  camera.position.set(25, 30, 30); orbit.target.set(0, 2, 0); orbit.update();
+  ctx.frame = () => orbit!.update();
+
+  // tabs
+  $('officeTabs').querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => {
+    $('officeTabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    for (const t of ['traj', 'gcp', 'export']) $(`tab-${t}`).hidden = t !== b.dataset.v;
+    if (b.dataset.v === 'gcp') renderGcp();
+  }));
+  $('ofColor').onclick = () => { colorBy = colorBy === 'intensity' ? 'height' : 'intensity'; refresh(); };
+  $('ofReal').onclick = () => { showTruth = !showTruth; site.visible = showTruth; drawPaths(); };
+
+  // trajectory / optimization
+  const misclosure = (poses: Pose[]) => {
+    if (!f.loops.length) return 0;
+    // scan matching tells the device how far the two visits disagree
+    return f.loops.reduce((s, { i, j }) => {
+      const r = poses[i].yaw - f.traj.truth[i].yaw, c = Math.cos(r), si = Math.sin(r);
+      const dx = f.traj.truth[j].x - f.traj.truth[i].x, dz = f.traj.truth[j].z - f.traj.truth[i].z;
+      return s + Math.hypot(poses[i].x + dx * c + dz * si - poses[j].x, poses[i].z - dx * si + dz * c - poses[j].z);
+    }, 0) / f.loops.length;
+  };
+  const trajStats = () => {
+    $('trajStats').innerHTML = `<div><dt>المسافة</dt><dd>${f.traj.distance.toFixed(0)} m</dd></div><div><dt>المدة</dt><dd>${fmtTime(f.duration)}</dd></div>
+      <div><dt>Loop closures</dt><dd>${f.loops.length}</dd></div><div><dt>Misclosure</dt><dd>${(misclosure(bestPoses(m)) * 100).toFixed(1)} cm</dd></div>`;
+  };
+  trajStats();
+  $('runOpt').onclick = () => {
+    if (!f.loops.length) return ctx.toast('مفيش loop closures: المسار ما رجعش على نفسه، فالدريفت مش هيتصلح');
+    m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops);
+    refresh(); trajStats(); ctx.toast('✓ Optimization خلص: الخط الأخضر هو المسار المصحح');
+  };
+
+  // GCP georeferencing
+  for (const o of f.obs) m.office.useGcp[o.id] ??= true;
+  function renderGcp() {
+    const fit = m.office.fit;
+    const used = f.obs.filter((o) => m.office.useGcp[o.id]);
+    $('gcpTable').innerHTML = `<tr><th>استخدم</th><th>النقطة</th><th>dE</th><th>dN</th><th>dH</th><th>3D</th></tr>` +
+      (f.obs.length ? f.obs.map((o) => {
+        const k = used.indexOf(o), r = fit && k >= 0 ? fit.residuals[k] : null;
+        const cls = r ? (r.d3 > 0.05 ? 'bad' : 'good') : '';
+        const cm = (v: number) => (v * 100).toFixed(1);
+        return `<tr><td><input type="checkbox" data-g="${o.id}" ${m.office.useGcp[o.id] ? 'checked' : ''}></td><td>${o.id}</td>
+          <td>${r ? cm(r.de) : '—'}</td><td>${r ? cm(r.dn) : '—'}</td><td>${r ? cm(r.dh) : '—'}</td><td class="${cls}">${r ? cm(r.d3) : '—'}</td></tr>`;
+      }).join('') : `<tr><td colspan="6">ما سجلتش أي نقطة تحكم في الميدان</td></tr>`);
+    $('gcpTable').querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.onchange = () => { m.office.useGcp[c.dataset.g!] = c.checked; m.office.fit = null; renderGcp(); }));
+    $('fitStats').innerHTML = fit ? `<div><dt>RMS 2D</dt><dd>${(fit.rms2d * 100).toFixed(1)} cm</dd></div><div><dt>RMS 3D</dt><dd>${(fit.rms3d * 100).toFixed(1)} cm</dd></div>
+      <div><dt>الدوران</dt><dd>${(fit.theta * 180 / Math.PI).toFixed(3)}°</dd></div><div><dt>النقاط</dt><dd>${used.length}</dd></div>` : '';
+  }
+  $('runFit').onclick = () => {
+    const used = f.obs.map((o, k) => ({ o, k })).filter(({ o }) => m.office.useGcp[o.id]);
+    if (used.length < 3) return ctx.toast('محتاج 3 نقاط على الأقل عشان الربط يبقى ليه تحقق');
+    const poses = bestPoses(m);
+    const src = used.map(({ k }) => gcpMeasured(m, k, poses));
+    const dst = used.map(({ o }) => knownCoord(o.id, m.plan.gcps.find((g) => g.id === o.id)!));
+    m.office.fit = fit4(src, dst);
+    renderGcp(); ctx.toast(`✓ الربط اتحسب · RMS ${(m.office.fit.rms3d * 100).toFixed(1)} سم`);
+  };
+
+  // export
+  const download = (data: BlobPart, name: string, type: string) => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const safeName = m.project.replace(/[^\w؀-ۿ-]+/g, '_');
+  $('exLas').onclick = () => {
+    const poses = bestPoses(m), fit = m.office.fit;
+    const e = new Float64Array(n), nn = new Float64Array(n), h = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      f.cloud.place(i, poses, tmp);
+      const q = fit ? apply(fit, tmp) : { e: tmp.x, n: -tmp.z, h: tmp.y };
+      e[i] = q.e; nn[i] = q.n; h[i] = q.h;
+    }
+    download(writeLas({ e, n: nn, h, intensity: f.cloud.intensity, count: n }), `${safeName}${fit ? '_georef' : '_local'}.las`, 'application/octet-stream');
+  };
+  $('exTraj').onclick = () => {
+    const fit = m.office.fit;
+    const rows = bestPoses(m).map((p) => { const q = fit ? apply(fit, p) : { e: p.x, n: -p.z, h: p.y }; return `${p.t.toFixed(2)},${q.e.toFixed(3)},${q.n.toFixed(3)},${q.h.toFixed(3)},${(p.yaw * 180 / Math.PI).toFixed(2)}`; });
+    download(['time,E,N,H,heading_deg', ...rows].join('\n'), `${safeName}_trajectory.csv`, 'text/csv');
+  };
+  $('toReport').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('report'); };
+  (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click() };
+}
+
+// ---------- report ----------
+export interface Score { total: number; accuracy: number | null; parts: { name: string; got: number; max: number }[]; notes: string[] }
+
+export function scoreMission(m: Mission): Score {
+  const f = m.field, notes: string[] = [];
+  const parts: Score['parts'] = [];
+  const prepOk = m.prep.battery && m.prep.storage && !!m.prep.mount && m.prep.assembled;
+  parts.push({ name: 'التجهيز', got: prepOk ? 10 : 0, max: 10 });
+
+  const used = f.obs.filter((o) => m.office.useGcp[o.id]);
+  const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
+  const gcpPts = Math.min(10, used.length * 2.5) + (hull >= 0.35 ? 5 : hull * 14);
+  parts.push({ name: 'نقاط التحكم', got: Math.round(gcpPts), max: 15 });
+  if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
+  if (hull < 0.35) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
+
+  parts.push({ name: 'Loop closure', got: f.loops.length ? (m.office.optimized ? 15 : 8) : 0, max: 15 });
+  if (!f.loops.length) notes.push('ما رجعتش على مكان عديت عليه قبل كده، فالدريفت ما اتصلحش.');
+  else if (!m.office.optimized) notes.push('عندك loops بس ما شغلتش الـ optimization في المكتب.');
+
+  const ratio = f.fastSteps / Math.max(1, f.traj.truth.length);
+  parts.push({ name: 'أسلوب المشي', got: Math.round(10 * (1 - Math.min(1, ratio * 4))), max: 10 });
+  if (ratio > 0.05) notes.push('جريت كتير. المشي السريع بيزوّد الدريفت ويقلل كثافة النقاط.');
+
+  const indoor = f.traj.truth.some((p) => Math.abs(p.x) < 5.8 && Math.abs(p.z) < 4.3);
+  parts.push({ name: 'التغطية', got: (indoor ? 5 : 0) + Math.min(5, Math.round(f.cloud.count / 200_000)), max: 10 });
+  if (!indoor) notes.push('ما دخلتش المبنى، والدور الأرضي من جوه كان مطلوب.');
+
+  let accuracy: number | null = null;
+  if (m.office.fit) {
+    const poses = bestPoses(m);
+    let s = 0;
+    for (let k = 0; k < poses.length; k++) { const a = apply(m.office.fit, poses[k]), b = toCrs(f.traj.truth[k]); s += (a.e - b.e) ** 2 + (a.n - b.n) ** 2 + (a.h - b.h) ** 2; }
+    accuracy = Math.sqrt(s / Math.max(1, poses.length));
+    parts.push({ name: 'الدقة النهائية', got: Math.round(40 * Math.max(0, Math.min(1, (0.15 - accuracy) / 0.12))), max: 40 }); // full marks ≤ 3 cm, zero at 15 cm
+    notes.push(accuracy <= 0.03 ? `✓ الدقة ${(accuracy * 100).toFixed(1)} سم: جوه المطلوب (3 سم).` : `الدقة ${(accuracy * 100).toFixed(1)} سم: أكبر من المطلوب (3 سم).`);
+  } else {
+    parts.push({ name: 'الدقة النهائية', got: 0, max: 40 });
+    notes.push('ما عملتش ربط بالـ GCPs، فالداتا مش في نظام إحداثيات المشروع.');
+  }
+  return { total: parts.reduce((s, p) => s + p.got, 0), accuracy, parts, notes };
+}
+
+export function enterReport(ctx: Ctx) {
+  const m = ctx.mission!, sc = scoreMission(m);
+  $('scoreNum').textContent = String(sc.total);
+  const raw = rmsError(m.field.traj.truth, m.field.traj.est);
+  $('reportStats').innerHTML = sc.parts.map((p) => `<div><dt>${p.name}</dt><dd>${p.got}/${p.max}</dd></div>`).join('') +
+    `<div><dt>دريفت خام (قبل التصحيح)</dt><dd>${(raw * 100).toFixed(1)} cm</dd></div><div><dt>الدقة النهائية</dt><dd>${sc.accuracy === null ? '—' : (sc.accuracy * 100).toFixed(1) + ' cm'}</dd></div>`;
+  $('reportNotes').innerHTML = sc.notes.map((t) => `<li class="${t.startsWith('✓') ? 'good' : ''}">${t}</li>`).join('');
+}

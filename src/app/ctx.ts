@@ -1,0 +1,25 @@
+import type * as THREE from 'three';
+import type { MeshBVH } from 'three-mesh-bvh';
+import type { Mission } from './mission';
+
+export type Screen = 'launcher' | 'devices' | 'worlds' | 'briefing' | 'prep' | 'plan' | 'field' | 'transfer' | 'office' | 'report' | 'settings' | 'about';
+
+/** Shared app context handed to every stage module. */
+export interface Ctx {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  site: THREE.Group;
+  surfaces: THREE.Object3D[];      // raycast targets for ground/placement
+  walls: MeshBVH;                  // everything you can't walk through
+  baked: { positions: Float32Array; index: Uint32Array; triMat: Uint8Array; keys: string[] };
+  mission: Mission | null;
+  go(s: Screen): void;
+  toast(text: string): void;
+  /** per-frame hook of the active stage */
+  frame: ((dt: number) => void) | null;
+  settings: { quality: string; sens: number };
+}
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
