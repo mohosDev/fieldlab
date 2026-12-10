@@ -50,6 +50,12 @@ export function apply(f: Pick<Fit, 'theta' | 'te' | 'tn' | 'th'>, p: P3): ENH {
   return { e: f.te + e * co - n * si, n: f.tn + e * si + n * co, h: f.th + p.y };
 }
 
+/** Inverse of apply: project CRS → the scene frame the fit was computed from. */
+export function invApply(f: Pick<Fit, 'theta' | 'te' | 'tn' | 'th'>, q: ENH): P3 {
+  const de = q.e - f.te, dn = q.n - f.tn, co = Math.cos(f.theta), si = Math.sin(f.theta);
+  return { x: de * co + dn * si, y: q.h - f.th, z: -(-de * si + dn * co) };
+}
+
 /** Spread of control points: share of the working area their convex hull covers (0..1). Good practice ≳ 0.5. */
 export function hullCoverage(pts: { x: number; z: number }[], area: number) {
   if (pts.length < 3) return 0;

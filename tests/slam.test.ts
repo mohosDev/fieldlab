@@ -109,3 +109,20 @@ describe('pose graph', () => {
     expect(ratios.reduce((a, b) => a + b) / ratios.length).toBeLessThan(0.65); // about half the error gone with a single big loop
   });
 });
+
+describe('GCP adjustment helpers', () => {
+  it('invApply undoes apply', async () => {
+    const { invApply } = await import('../src/core/slam/georef');
+    const f = { theta: 0.4, te: 331250, tn: 3331480, th: 24.5 };
+    const p = { x: 3.2, y: 1.1, z: -7.5 }, q = invApply(f, apply(f, p));
+    expect(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)).toBeLessThan(1e-6);
+  });
+  it('anchors pin the trajectory and beat the raw estimate between them', async () => {
+    const { applyAnchors } = await import('../src/core/slam/trajectory');
+    const w = walkSquare(2), tr = new Trajectory(4); w.forEach((p) => tr.push(p, 2));
+    const ks = [0, 400, 800, 1200, w.length - 1];
+    const out = applyAnchors(tr.est, ks.map((k) => ({ k, dx: tr.truth[k].x - tr.est[k].x, dy: tr.truth[k].y - tr.est[k].y, dz: tr.truth[k].z - tr.est[k].z, dyaw: 0 })));
+    for (const k of ks) expect(Math.hypot(out[k].x - tr.truth[k].x, out[k].z - tr.truth[k].z)).toBeLessThan(1e-9);
+    expect(rmsError(out, tr.truth)).toBeLessThan(rmsError(tr.est, tr.truth));
+  });
+});

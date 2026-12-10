@@ -148,14 +148,26 @@ export function rmsError(a: Pose[], b: Pose[]) {
  * shortcut: heading correction is taken from truth + noise at anchors (stands in for heading from successive fixes); a real system fuses GNSS in the pose graph.
  */
 export function applyGnss(est: Pose[], truth: Pose[], fixes: number[], seed = 7, hNoise = 0.015, vNoise = 0.03): Pose[] {
-  const out = est.map((p) => ({ ...p }));
-  if (!fixes.length) return out;
+  if (!fixes.length) return est.map((p) => ({ ...p }));
   const r = rng(seed);
   const idx = [...new Set(fixes)].sort((a, b) => a - b);
   const d = idx.map((k) => ({
     k, dx: truth[k].x + gauss(r) * hNoise - est[k].x, dy: truth[k].y + gauss(r) * vNoise - est[k].y,
     dz: truth[k].z + gauss(r) * hNoise - est[k].z, dyaw: wrap(truth[k].yaw - est[k].yaw + gauss(r) * 0.002),
   }));
+  return applyAnchors(est, d);
+}
+
+export interface Anchor { k: number; dx: number; dy: number; dz: number; dyaw: number }
+/**
+ * Shift a trajectory by corrections known at some poses (GNSS fixes, control points):
+ * linear between anchors, held constant before the first and after the last.
+ * shortcut: interpolation, not anchors as pose-graph constraints; upgrade when anchors are sparse on long walks.
+ */
+export function applyAnchors(est: Pose[], anchors: Anchor[]): Pose[] {
+  const out = est.map((p) => ({ ...p }));
+  const d = [...anchors].sort((a, b) => a.k - b.k);
+  if (!d.length) return out;
   let a = 0;
   for (let k = 0; k < out.length; k++) {
     while (a < d.length - 1 && d[a + 1].k <= k) a++;

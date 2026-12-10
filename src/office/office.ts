@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { $, fmtTime, type Ctx } from '../app/ctx';
 import { bestPoses, type Mission } from '../app/mission';
-import { applyLoopClosures, applyGnss, rmsError, type Pose } from '../core/slam/trajectory';
-import { fit4, apply, toCrs, hullCoverage, SITE_CRS, type ENH } from '../core/slam/georef';
+import { applyLoopClosures, applyGnss, applyAnchors, rmsError, type Pose } from '../core/slam/trajectory';
+import { fit4, apply, invApply, toCrs, hullCoverage, SITE_CRS, type ENH } from '../core/slam/georef';
 import { writeLas } from '../core/formats/las';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
@@ -138,42 +138,70 @@ export function enterOffice(ctx: Ctx) {
       return ctx.toast(`✓ SLAM + GNSS: ${(100 * fixShare()).toFixed(0)}% من المسار كان FIX، والمسار بقى بإحداثيات المشروع`);
     }
     if (!f.loops.length) return ctx.toast('مفيش loop closures: المسار ما رجعش على نفسه، فالدريفت مش هيتصلح');
-    m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops);
+    m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops); m.office.adjusted = false; m.office.fit = null; // fit/adjustment must be redone on the new trajectory
     refresh(); trajStats(); sfx.success(); ctx.toast('✓ Optimization خلص: الخط الأخضر هو المسار المصحح');
   };
   const fixShare = () => new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
   // RTK output is already in the project CRS: the "fit" is just the CRS definition itself
   const crsFit = () => ({ theta: SITE_CRS.rotDeg * Math.PI / 180, te: SITE_CRS.e0, tn: SITE_CRS.n0, th: SITE_CRS.h0, residuals: [], rms2d: 0, rms3d: 0 });
 
-  // GCP georeferencing
-  for (const o of f.obs) m.office.useGcp[o.id] ??= true;
+  // GCP georeferencing: Control points drive the fit (and the trajectory adjustment); Check points only verify it
+  for (const o of f.obs) m.office.gcpRole[o.id] ??= 'control';
+  const known = (id: string) => knownCoord(id, m.plan.gcps.find((g) => g.id === id)!);
+  const withRole = (r: string) => f.obs.map((o, k) => ({ o, k })).filter(({ o }) => m.office.gcpRole[o.id] === r);
+  const residual = (k: number, id: string) => {
+    const q = apply(m.office.fit!, gcpMeasured(m, k, bestPoses(m))), t = known(id);
+    const de = t.e - q.e, dn = t.n - q.n, dh = t.h - q.h;
+    return { de, dn, dh, d3: Math.hypot(de, dn, dh) };
+  };
+  const rms = (xs: number[]) => Math.sqrt(xs.reduce((s, x) => s + x * x, 0) / Math.max(1, xs.length));
   function renderGcp() {
-    $('gcpTip').textContent = method === 'GCP' ? 'قارن مكان كل نقطة تحكم في السحابة بإحداثياتها المقاسة. شيل أي نقطة الـ residual بتاعها كبير.'
+    $('gcpTip').innerHTML = method === 'GCP' ? 'اختار دور كل نقطة: <b>Control</b> بيدخل في الربط، و<b>Check</b> بيتساب برا عشان يتحقق من الدقة بشكل مستقل. بعد الربط ممكن تضبط المسار نفسه على نقاط الـ Control.'
       : method === 'RTK' ? `RTK: الإحداثيات جاية من الـ GNSS مباشرة. ${(100 * fixShare()).toFixed(0)}% من المسار كان FIX. شغّل Optimization من تبويب المسار.`
       : 'LOCAL: الداتا في نظام محلي للجهاز، ومفيش ربط بإحداثيات المشروع.';
-    ($('runFit') as HTMLButtonElement).hidden = method !== 'GCP';
-    const fit = m.office.fit;
-    const used = f.obs.filter((o) => m.office.useGcp[o.id]);
-    $('gcpTable').innerHTML = `<tr><th>استخدم</th><th>النقطة</th><th>dE</th><th>dN</th><th>dH</th><th>3D</th></tr>` +
-      (f.obs.length ? f.obs.map((o) => {
-        const k = used.indexOf(o), r = fit && k >= 0 ? fit.residuals[k] : null;
-        const cls = r ? (r.d3 > 0.05 ? 'bad' : 'good') : '';
-        const cm = (v: number) => (v * 100).toFixed(1);
-        return `<tr><td><input type="checkbox" data-g="${o.id}" ${m.office.useGcp[o.id] ? 'checked' : ''}></td><td>${o.id}</td>
+    ($('runFit') as HTMLButtonElement).hidden = ($('runAdj') as HTMLButtonElement).hidden = method !== 'GCP';
+    $<HTMLButtonElement>('runAdj').disabled = !m.office.fit || m.office.adjusted;
+    const fit = m.office.fit, cm = (v: number) => (v * 100).toFixed(1);
+    const roles: [string, string][] = [['control', 'Control'], ['check', 'Check'], ['off', 'مستبعدة']];
+    $('gcpTable').innerHTML = `<tr><th>الدور</th><th>النقطة</th><th>dE</th><th>dN</th><th>dH</th><th>3D</th></tr>` +
+      (f.obs.length ? f.obs.map((o, k) => {
+        const role = m.office.gcpRole[o.id], r = fit && role !== 'off' ? residual(k, o.id) : null;
+        const cls = r ? (r.d3 > m.world.target + 0.02 ? 'bad' : 'good') : '';
+        return `<tr><td><select data-g="${o.id}">${roles.map(([v, l]) => `<option value="${v}" ${v === role ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td>${o.id}</td>
           <td>${r ? cm(r.de) : '—'}</td><td>${r ? cm(r.dn) : '—'}</td><td>${r ? cm(r.dh) : '—'}</td><td class="${cls}">${r ? cm(r.d3) : '—'}</td></tr>`;
       }).join('') : `<tr><td colspan="6">ما سجلتش أي نقطة تحكم في الميدان</td></tr>`);
-    $('gcpTable').querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.onchange = () => { m.office.useGcp[c.dataset.g!] = c.checked; m.office.fit = null; renderGcp(); }));
-    $('fitStats').innerHTML = fit ? `<div><dt>RMS 2D</dt><dd>${(fit.rms2d * 100).toFixed(1)} cm</dd></div><div><dt>RMS 3D</dt><dd>${(fit.rms3d * 100).toFixed(1)} cm</dd></div>
-      <div><dt>الدوران</dt><dd>${(fit.theta * 180 / Math.PI).toFixed(3)}°</dd></div><div><dt>النقاط</dt><dd>${used.length}</dd></div>` : '';
+    $('gcpTable').querySelectorAll<HTMLSelectElement>('select').forEach((c) => (c.onchange = () => {
+      m.office.gcpRole[c.dataset.g!] = c.value as 'control'; m.office.fit = null;
+      if (m.office.adjusted) { m.office.adjusted = false; m.office.optimized = preAdjust; refresh(); } // roles changed: undo the adjustment
+      renderGcp();
+    }));
+    if (!fit) { $('fitStats').innerHTML = ''; return; }
+    const ctl = withRole('control').map(({ o, k }) => residual(k, o.id).d3), chk = withRole('check').map(({ o, k }) => residual(k, o.id).d3);
+    $('fitStats').innerHTML = `<div><dt>RMS Control</dt><dd>${cm(rms(ctl))} cm</dd></div><div><dt>RMS Check</dt><dd>${chk.length ? cm(rms(chk)) + ' cm' : '—'}</dd></div>
+      <div><dt>الدوران</dt><dd>${(fit.theta * 180 / Math.PI).toFixed(3)}°</dd></div><div><dt>المسار</dt><dd>${m.office.adjusted ? 'متظبط على الـ GCPs' : 'SLAM بس'}</dd></div>`;
   }
+  const computeFit = () => {
+    const ctl = withRole('control'), poses = bestPoses(m);
+    m.office.fit = fit4(ctl.map(({ k }) => gcpMeasured(m, k, poses)), ctl.map(({ o }) => known(o.id)));
+  };
+  let preAdjust: Pose[] | null = null;
   $('runFit').onclick = () => {
-    const used = f.obs.map((o, k) => ({ o, k })).filter(({ o }) => m.office.useGcp[o.id]);
-    if (used.length < 3) return ctx.toast('محتاج 3 نقاط على الأقل عشان الربط يبقى ليه تحقق');
-    const poses = bestPoses(m);
-    const src = used.map(({ k }) => gcpMeasured(m, k, poses));
-    const dst = used.map(({ o }) => knownCoord(o.id, m.plan.gcps.find((g) => g.id === o.id)!));
-    m.office.fit = fit4(src, dst);
-    renderGcp(); sfx.success(); ctx.toast(`✓ الربط اتحسب · RMS ${(m.office.fit.rms3d * 100).toFixed(1)} سم`);
+    if (withRole('control').length < 3) return ctx.toast('محتاج 3 نقاط Control على الأقل');
+    computeFit(); renderGcp(); sfx.success();
+    ctx.toast(withRole('check').length ? '✓ الربط اتحسب. بص على RMS Check: ده الرقم اللي بيقول الدقة الحقيقية' : '✓ الربط اتحسب. من غير Check points مفيش تحقق مستقل من الدقة');
+  };
+  $('runAdj').onclick = () => {
+    if (!m.office.fit || m.office.adjusted) return;
+    // each control point says where the device really was at that moment → correct the trajectory there, interpolate between
+    const poses = bestPoses(m), fit = m.office.fit;
+    const anchors = withRole('control').map(({ o, k }) => {
+      const meas = gcpMeasured(m, k, poses), t = invApply(fit, known(o.id));
+      return { k: o.pose, dx: t.x - meas.x, dy: t.y - meas.y, dz: t.z - meas.z, dyaw: 0 };
+    });
+    preAdjust = m.office.optimized;
+    m.office.optimized = applyAnchors(poses, anchors); m.office.adjusted = true;
+    computeFit(); refresh(); renderGcp(); sfx.success();
+    ctx.toast('✓ المسار اتظبط على نقاط الـ Control. راجع RMS Check');
   };
 
   // export
@@ -199,7 +227,7 @@ export function enterOffice(ctx: Ctx) {
     download(['time,E,N,H,heading_deg', ...rows].join('\n'), `${safeName}_trajectory.csv`, 'text/csv');
   };
   $('toReport').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('report'); };
-  (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click() };
+  (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click(), runAdj: () => $('runAdj').click(), role: (id: string, r: 'control' | 'check' | 'off') => { m.office.gcpRole[id] = r; m.office.fit = null; } };
 }
 
 // ---------- report ----------
@@ -216,11 +244,12 @@ export function scoreMission(m: Mission): Score {
 
   const method = m.plan.method;
   if (method === 'GCP') {
-    const used = f.obs.filter((o) => m.office.useGcp[o.id]);
+    const used = f.obs.filter((o) => m.office.gcpRole[o.id] !== 'off'), checks = used.filter((o) => m.office.gcpRole[o.id] === 'check').length;
     const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
-    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5);
-    parts.push({ name: 'نقاط التحكم', got: Math.round(gcpPts), max: 15 });
+    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5) - (checks ? 0 : 3);
+    parts.push({ name: 'نقاط التحكم', got: Math.max(0, Math.round(gcpPts)), max: 15 });
     if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
+    if (!checks) notes.push('ما سبتش ولا Check point: الدقة اللي في التقرير مش متحقق منها بشكل مستقل.');
     if (hull < m.world.hullMin) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
   } else if (method === 'RTK') {
     const share = new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
