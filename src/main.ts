@@ -170,7 +170,7 @@ function renderWorlds() {
   $('worldGrid').innerHTML = list.map((w) => `<div class="card pick ${pickWorld === w.id ? 'on' : ''}" style="${w.available ? '' : 'opacity:.5'}">
       ${w.img ? `<div class="art"><img src="${w.img}" alt="" style="max-height:none;width:100%;height:100%;object-fit:cover"></div>` : ''}
       <span class="fam">${w.env.map((e) => ENV_LABEL[e]).join(' + ')}${w.available ? '' : ' · قريبًا'}</span><strong>${w.name}</strong><p>${w.blurb}</p>
-      <div class="chips">${w.scenarios.map((s) => `<button class="chip ${pickWorld === w.id && pickScenario === s.id ? 'on' : ''}" data-w="${w.id}" data-s="${s.id}" ${s.available ? '' : 'disabled'}>${s.name}</button>`).join('')}</div></div>`).join('');
+      <div class="chips">${w.scenarios.map((s) => `<button class="chip ${pickWorld === w.id && pickScenario === s.id ? 'on' : ''}" data-w="${w.id}" data-s="${s.id}" ${w.available && s.available ? '' : 'disabled'}>${s.name}</button>`).join('')}</div></div>`).join('');
   $('worldGrid').querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => (b.onclick = () => { pickWorld = b.dataset.w!; pickScenario = b.dataset.s!; renderWorlds(); }));
   $<HTMLButtonElement>('toBriefing').disabled = !pickScenario;
 }
