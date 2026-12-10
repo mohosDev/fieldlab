@@ -1,3 +1,5 @@
+import { DEV } from '../app/channel';
+
 // Training categories. Each brings its sensor spec, the environments it works in, and its worlds.
 // shortcut: SLAM Scanner numbers are representative of handheld spinning-LiDAR units, not one product's datasheet.
 export interface SlamSpec {
@@ -58,11 +60,12 @@ export interface WorldInfo {
   hullMin: number; // GCP spread considered good (share of area); long thin buildings can't reach a villa's value
   scenarios: { id: string; name: string; available: boolean }[];
 }
-const LOCKED = { area: 0, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 0 }, view: { x0: 0, x1: 1, z0: 0, z1: 1 }, areas: [], goals: [], tips: [], scenarios: [], available: false };
 
-/** Worlds per training category; only listed where they make sense for that kind of instrument. */
-export const WORLDS_BY_DEVICE: Record<string, WorldInfo[]> = {
-  slam: [
+const SOON = { area: 0, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 0 }, view: { x0: 0, x1: 1, z0: 0, z1: 1 }, areas: [], goals: [], tips: [], scenarios: [], available: false };
+const day = (name = 'نهار') => [{ id: 'day', name, available: true }];
+
+/** Every world once; devices list which of them make sense for that instrument. */
+const WORLDS: Record<string, WorldInfo> = Object.fromEntries(([
     {
       id: 'villa', img: 'img/learn/villa-floorplan.jpg', name: 'فيلا وحديقة', env: ['outdoor', 'indoor'], available: true,
       blurb: 'مبنى دورين بباب وسلم وبلكونة، وحديقة مقفولة بسور. بتربط الخارجي بالداخلي من الباب. مناسب لأول رفع.',
@@ -89,10 +92,59 @@ export const WORLDS_BY_DEVICE: Record<string, WorldInfo[]> = {
       tips: ['الممر الفاضي بيخلي الـ SLAM مش عارف هو اتحرك قد إيه على طوله (degeneracy). امشي ببطء، وبص على الأبواب والتفاصيل، وحط نقطة تحكم في النص.', 'مفيش GNSS جوه: RTK مش هيشتغل هنا.'],
       scenarios: [{ id: 'day', name: 'يوم عادي · فاضي', available: true }],
     },
-    { id: 'tunnel', name: 'نفق خدمات', env: ['indoor'], blurb: 'أصعب بيئة للـ SLAM: تكرار ومفيش GNSS.', ...LOCKED },
-    { id: 'heritage', name: 'حارة تراثية', env: ['outdoor'], blurb: 'تفاصيل وزخارف، وحواري ضيقة، وناس.', ...LOCKED },
-    { id: 'site', name: 'موقع إنشاء', env: ['outdoor'], blurb: 'أعمدة وحديد، ومعدات بتتحرك، ورفع تقدم الأعمال.', ...LOCKED },
-  ],
+    {
+      id: 'tunnel', name: 'نفق خدمات', env: ['indoor', 'utility'], available: true,
+      blurb: 'نفق خرساني طوله 80 م فيه مواسير وكابلات، وغرفة تفتيش في النص. تكرار ومفيش GNSS.',
+      area: 90 * 8, target: 0.05, hullMin: 0.1, gate: { x: -44, z: 0 }, view: { x0: -46, x1: 46, z0: -10, z1: 10 },
+      areas: [{ name: 'النفق', rect: [-40, 40, -2, 2], y: [-1, 2.6], required: true }, { name: 'غرفة التفتيش', rect: [-3, 3, 2, 7], y: [-1, 2.6], required: true }],
+      goals: ['رفع النفق كله وغرفة التفتيش.', 'دقة أحسن من <b>5 سم</b> من غير GNSS.', 'نقاط تحكم عند المدخلين وفي غرفة التفتيش.'],
+      tips: ['النفق متكرر: الأجهزة بتتوه فيه. امشي ببطء، وارجع من نفس الطريق.'],
+      scenarios: day('تشغيل عادي'),
+    },
+    {
+      id: 'street', name: 'شارع ورصيف', env: ['outdoor', 'utility'], available: true,
+      blurb: 'شارع 120 م بحارتين، وأرصفة، وأعمدة إنارة، وغرف تفتيش، وعربيات راكنة، ومباني على الجانبين.',
+      area: 120 * 30, target: 0.03, hullMin: 0.15, gate: { x: -58, z: 0 }, view: { x0: -62, x1: 62, z0: -18, z1: 18 },
+      areas: [{ name: 'الشارع والأرصفة', rect: [-60, 60, -9, 9], y: [-1, 3], required: true }],
+      goals: ['رفع الشارع والأرصفة والواجهات.', 'غرف التفتيش وأعمدة الإنارة لازم تبان واضحة.'],
+      tips: ['الشارع مفتوح للسما: GNSS بيشتغل كويس هنا.'],
+      scenarios: day(),
+    },
+    {
+      id: 'site', name: 'موقع إنشاء', env: ['outdoor', 'concrete'], available: true,
+      blurb: 'هيكل خرساني دورين تحت الإنشاء، وأعمدة وبلاطات، وأكوام ردم، وحفرة أساسات، وسقالات.',
+      area: 70 * 60, target: 0.03, hullMin: 0.3, gate: { x: 0, z: 30 }, view: { x0: -36, x1: 36, z0: -30, z1: 34 },
+      areas: [{ name: 'حوالين الهيكل', rect: [-30, 30, -26, 26], y: [-3, 3], required: true }, { name: 'جوه الدور الأرضي', rect: [-10, 10, -7, 7], y: [-1, 3], required: false }],
+      goals: ['رفع الهيكل والأكوام والحفرة.', 'حساب كميات الحفر والردم (قريبًا).'],
+      tips: ['الأرض مش مستوية: انتبه للحفرة.'],
+      scenarios: day(),
+    },
+    {
+      id: 'tank', name: 'خزان أسطواني', env: ['confined'], available: true,
+      blurb: 'خزان صلب قطره 14 م وارتفاعه 10 م، بفتحة دخول واحدة، وسلم ودعامات جوه.',
+      area: 154, target: 0.02, hullMin: 0.2, gate: { x: 0, z: 12 }, view: { x0: -10, x1: 10, z0: -10, z1: 14 },
+      areas: [{ name: 'جوه الخزان', rect: [-7, 7, -7, 7], y: [-1, 10], required: true }],
+      goals: ['تغطية جدران الخزان والسقف والأرضية من جوه.', 'كشف أي تشوّه أو تآكل في الجدار (قريبًا).'],
+      tips: ['مكان مقفول ومفيش إضاءة: الكاميرا مش هتساعد.'],
+      scenarios: day('فاضي · مقفول'),
+    },
+    { id: 'heritage', name: 'حارة تراثية', env: ['outdoor'], blurb: 'تفاصيل وزخارف، وحواري ضيقة، وناس.', ...SOON },
+  ] as WorldInfo[]).map((w) => [w.id, w]));
+
+/** Released in production; the dev channel opens every world that's built. */
+const RELEASED = new Set(['slam:villa', 'slam:office']);
+const pick = (dev: string, ids: string[]) => ids.map((id) => ({ ...WORLDS[id], available: WORLDS[id].available && (DEV || RELEASED.has(`${dev}:${id}`)) }));
+
+/** Worlds per training category; only listed where they make sense for that kind of instrument. */
+export const WORLDS_BY_DEVICE: Record<string, WorldInfo[]> = {
+  slam: pick('slam', ['villa', 'office', 'tunnel', 'site', 'heritage']),
+  tls: pick('tls', ['villa', 'site', 'tunnel', 'heritage']),
+  mms: pick('mms', ['street']),
+  drone: pick('drone', ['site', 'villa', 'street']),
+  confined: pick('confined', ['tank']),
+  gpr: pick('gpr', ['street', 'site']),
+  ts: pick('ts', ['villa', 'site', 'office']),
+  gnss: pick('gnss', ['villa', 'street', 'site']),
 };
 
 /** Is a pose inside an area? */

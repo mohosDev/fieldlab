@@ -6,6 +6,7 @@ import { detectLoop } from '../core/slam/trajectory';
 import { groundAt } from '../shell/plan';
 import type { Mission } from '../app/mission';
 import { sfx } from '../ui/audio';
+import { DEVICES } from '../devices/catalog';
 import { SlamDevice, TIMING, WIFI, GRAB_RADIUS, type Env } from '../devices/slam-device';
 
 const EYE = 1.7;
@@ -25,7 +26,8 @@ export function gcpMeasured(m: Mission, obsIndex: number, poses = m.field.traj.e
 }
 
 export function enterField(ctx: Ctx) {
-  const m = ctx.mission!, spec = m.device.slam!, f = m.field;
+  const m = ctx.mission!, spec = m.device.slam ?? DEVICES[0].slam!, f = m.field; // map preview (dev): devices without a simulation yet walk with the SLAM rig
+  $('dvName').textContent = m.device.name;
   const pole = m.prep.mount === 'backpack' ? 1.9 : spec.poleHeight;
   const { scene, camera, site } = ctx;
   site.visible = true; ctx.scene.getObjectByName('sky')!.visible = true; scene.background = null;

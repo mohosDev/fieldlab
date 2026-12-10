@@ -4,11 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "VITE_CHANNEL=dev vite",
+    "build": "tsc --noEmit && vite build --base ./",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev:prod": "vite",
+    "build:dev": "tsc --noEmit && VITE_CHANNEL=dev vite build --base ./ --outDir dist-dev"
   },
   "dependencies": {
     "three": "^0.187.0",

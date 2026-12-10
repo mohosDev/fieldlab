@@ -4,6 +4,7 @@ import { MeshBVH, acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSite, bakeForScan, type Door } from './world/site';
 import { DEVICES, WORLDS_BY_DEVICE, ENV_LABEL, type Env } from './devices/catalog';
+import { DEV } from './app/channel';
 import { TECH, ACADEMY, NAME_HINT, nameSuggestions, type Slide } from './shell/lessons';
 import { sfx } from './ui/audio';
 import { newMission } from './app/mission';
@@ -113,10 +114,10 @@ function renderNewProject() {
 }
 $('toCategories').onclick = () => { projectName = $<HTMLInputElement>('projectName').value.trim() || nameSuggestions()[0]; go('devices'); };
 function renderDevices() {
-  $('deviceGrid').innerHTML = DEVICES.map((d) => `
-    <button class="card pick ${d.id === pickDevice.id ? 'on' : ''}" data-dev="${d.id}" ${d.available ? '' : 'disabled'}>
+  $('deviceGrid').innerHTML = DEVICES.filter((d) => DEV || d.available).map((d) => `
+    <button class="card pick ${d.id === pickDevice.id ? 'on' : ''}" data-dev="${d.id}">
       <div class="art"><img src="${d.img}" alt="" class="${d.img.endsWith('.png') ? 'pixel' : ''}"></div>
-      <span class="fam">${d.family}${d.available ? '' : ' · قريبًا'}</span><strong>${d.name}</strong><p>${d.blurb}</p>
+      <span class="fam">${d.family}${d.available ? '' : ' · تطوير'}</span><strong>${d.name}</strong><p>${d.blurb}</p>
       <div class="envs">${d.envs.map((e) => `<span>${ENV_LABEL[e]}</span>`).join('')}</div></button>`).join('');
   $('deviceGrid').querySelectorAll<HTMLButtonElement>('[data-dev]').forEach((b) => (b.onclick = () => { pickDevice = DEVICES.find((d) => d.id === b.dataset.dev)!; pickWorld = pickScenario = ''; pickEnv = 'all'; go('tech'); }));
 }
@@ -182,11 +183,15 @@ $('toBriefing').onclick = () => {
   ctx.mission = newMission(projectName || nameSuggestions()[0], pickDevice, WORLDS_BY_DEVICE[pickDevice.id].find((w) => w.id === pickWorld)!, pickScenario);
   go('briefing');
 };
+$('briefStart').onclick = () => go(ctx.mission!.device.slam ? 'prep' : 'field');
 function renderBriefing() {
   const m = ctx.mission!;
   $('briefTitle').textContent = `Briefing · ${m.project}`;
   $('briefGoals').innerHTML = m.world.goals.map((g) => `<li>${g}</li>`).join('');
   $('briefTips').innerHTML = [...m.world.tips, ...(m.scenario === 'crowd' ? ['فيه ناس ماشيين في الحديقة: هيسيبوا أشباح (ghosting) في السحابة، فلازم تنظفها في المعالجة.'] : [])].map((g) => `<li>${g}</li>`).join('');
+  const preview = !m.device.slam;
+  $('briefStart').textContent = preview ? 'معاينة الخريطة (مشي بس)' : 'ابدأ: التجهيز';
+  if (preview) { $('stageList').innerHTML = '<li>محاكاة الجهاز ده لسه بتتبني. دلوقتي تقدر تمشي في الخريطة وتشوفها.</li>'; return; }
   $('stageList').innerHTML = ['التجهيز: بطارية، وذاكرة، وتركيب', 'التخطيط: المسار ونقاط التحكم', 'الرفع: تهيئة IMU، والمشي، وتسجيل النقاط', 'نقل الداتا', 'المعالجة: optimization وربط', 'التصدير والتقييم'].map((s) => `<li>${s}</li>`).join('');
 }
 function renderPrep() {
