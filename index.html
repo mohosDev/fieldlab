@@ -230,7 +230,7 @@
     <aside class="card pad officeside">
       <h2>المعالجة</h2>
       <div class="seg tabs" id="officeTabs">
-        <button data-v="traj" class="on">المسار</button><button data-v="gcp">الربط</button><button data-v="export">التصدير</button>
+        <button data-v="traj" class="on">المسار</button><button data-v="gcp">الربط</button><button data-v="extract">الاستخراج</button><button data-v="export">التصدير</button>
       </div>
       <div id="tab-traj" class="tab">
         <p class="tip">الخط الأحمر هو المسار زي ما الجهاز حسبه أثناء الرفع. شغّل الـ optimization عشان يستخدم الـ loop closures ويصلّح الدريفت.</p>
@@ -245,10 +245,23 @@
         <dl class="derived" id="fitStats"></dl>
         <div class="row"><button class="btn primary" id="runFit">احسب الربط (4 parameters)</button><button class="btn" id="runAdj" disabled>اضبط المسار على نقاط التحكم</button></div>
       </div>
+      <div id="tab-extract" class="tab" hidden>
+        <h3>قياس</h3>
+        <p class="tip">دوس "قياس" وبعدين اختار نقطتين على السحابة.</p>
+        <div class="row"><button class="btn" id="exMeasure">قياس مسافة</button><button class="btn" id="exVolume" hidden>حجم كومة</button></div>
+        <dl class="derived" id="exMeasureOut"></dl>
+        <h3>قطاع أفقي (مسقط)</h3>
+        <label class="field">الارتفاع <b id="exSecH" dir="ltr">1.20 m</b><input type="range" id="exSec" min="-2" max="9" step="0.05" value="1.2"></label>
+        <label class="check"><input type="checkbox" id="exSecOn"> لوّن القطاع في السحابة</label>
+        <canvas id="exPlan" width="360" height="260" class="plancanvas"></canvas>
+        <button class="btn" id="exDxf">نزّل المسقط DXF</button>
+      </div>
       <div id="tab-export" class="tab" hidden>
         <p class="tip">الملف بيطلع بإحداثيات المشروع لو عملت الربط، ولو لأ بيطلع بإحداثيات محلية.</p>
         <button class="btn" id="exLas">نزّل LAS</button>
         <button class="btn" id="exTraj">نزّل المسار CSV</button>
+        <button class="btn" id="exPly">نزّل PLY</button>
+        <label class="check"><input type="checkbox" id="exCrop" checked> قص على حدود المشروع</label>
         <button class="btn primary big" id="toReport">سلّم واعرض التقييم</button>
       </div>
       <div class="row small"><button class="btn" id="ofColor">اللون</button><button class="btn" id="ofReal">اعرض الحقيقة</button></div>

@@ -32,8 +32,8 @@ const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToR
 sky.material.uniforms.sunPosition.value.copy(sun);
 sky.material.uniforms.turbidity.value = 4; sky.material.uniforms.rayleigh.value = 1.2;
 scene.add(sky);
-scene.add(new THREE.HemisphereLight(0xdfeeff, 0x6b7a4a, 1.1));
-const sunLight = new THREE.DirectionalLight(0xfff3dd, 2.4);
+const hemi = new THREE.HemisphereLight(0xdfeeff, 0x6b7a4a, 1.1); hemi.name = 'hemi'; scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xfff3dd, 2.4); sunLight.name = 'sun';
 sunLight.position.copy(sun).multiplyScalar(60); sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 Object.assign(sunLight.shadow.camera, { left: -35, right: 35, top: 35, bottom: -35, far: 200 });
@@ -188,7 +188,7 @@ function renderBriefing() {
   const m = ctx.mission!;
   $('briefTitle').textContent = `Briefing · ${m.project}`;
   $('briefGoals').innerHTML = m.world.goals.map((g) => `<li>${g}</li>`).join('');
-  $('briefTips').innerHTML = [...m.world.tips, ...(m.scenario === 'crowd' ? ['فيه ناس ماشيين في الحديقة: هيسيبوا أشباح (ghosting) في السحابة، فلازم تنظفها في المعالجة.'] : [])].map((g) => `<li>${g}</li>`).join('');
+  $('briefTips').innerHTML = [...m.world.tips, ...(m.scenario === 'night' ? ['بالليل: الليزر شغال عادي، لكن الكاميرا مش هتشوف حاجة. اقفلها عشان متصرفش مساحة على الفاضي. معاك كشاف على راسك.'] : []), ...(m.scenario === 'crowd' ? ['فيه ناس ماشيين في الحديقة: هيسيبوا أشباح (ghosting) في السحابة، فلازم تنظفها في المعالجة.'] : [])].map((g) => `<li>${g}</li>`).join('');
   const preview = !m.device.slam;
   $('briefStart').textContent = preview ? 'معاينة الخريطة (مشي بس)' : 'ابدأ: التجهيز';
   if (preview) { $('stageList').innerHTML = '<li>محاكاة الجهاز ده لسه بتتبني. دلوقتي تقدر تمشي في الخريطة وتشوفها.</li>'; return; }

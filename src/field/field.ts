@@ -27,10 +27,17 @@ export function gcpMeasured(m: Mission, obsIndex: number, poses = m.field.traj.e
 
 export function enterField(ctx: Ctx) {
   const m = ctx.mission!, spec = m.device.slam ?? DEVICES[0].slam!, f = m.field; // map preview (dev): devices without a simulation yet walk with the SLAM rig
-  $('dvName').textContent = m.device.name;
+  // a new run starts clean: no office cloud from the last mission, HUD zeroed
+  ctx.scene.getObjectByName('officeDress')?.removeFromParent();
+  $('dvTime').textContent = '0:00'; $('dvDist').textContent = '0 m'; $('dvPts').textContent = '0'; $('dvGcp').textContent = `0/${m.plan.gcps.length}`;
   const pole = m.prep.mount === 'backpack' ? 1.9 : spec.poleHeight;
   const { scene, camera, site } = ctx;
-  site.visible = true; ctx.scene.getObjectByName('sky')!.visible = true; scene.background = null;
+  // night: no sky, moonlight only, a head torch on the operator; the LiDAR doesn't care, the camera does
+  const night = m.scenario === 'night', sky = () => !night;
+  (scene.getObjectByName('hemi') as THREE.HemisphereLight).intensity = night ? 0.06 : 1.1;
+  (scene.getObjectByName('sun') as THREE.DirectionalLight).intensity = night ? 0.08 : 2.4;
+  const torch = new THREE.SpotLight(0xfff2d8, night ? 40 : 0, 25, 0.5, 0.5, 1.5);
+  site.visible = true; ctx.scene.getObjectByName('sky')!.visible = sky(); scene.background = night ? new THREE.Color(0x05070d) : null;
 
   // ----- worker -----
   if (!worker) {
@@ -41,6 +48,7 @@ export function enterField(ctx: Ctx) {
 
   // ----- world dressing: planned route + GCP marks -----
   const dress = new THREE.Group(); dress.name = 'fieldDress'; scene.getObjectByName('fieldDress')?.removeFromParent(); scene.add(dress);
+  dress.add(torch, torch.target);
   const routePts = m.plan.route.map((p) => new THREE.Vector3(p.x, groundAt(ctx, p.x, p.z) + 0.03, p.z));
   if (routePts.length > 1) dress.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(routePts), new THREE.LineDashedMaterial({ color: 0xb8f03c, dashSize: 0.6, gapSize: 0.4 })).computeLineDistances());
   const label = (text: string) => {
@@ -79,7 +87,7 @@ export function enterField(ctx: Ctx) {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     keys.add(e.code);
     if (e.code === 'Tab') { e.preventDefault(); togglePanel(); }
-    if (e.code === 'KeyV') { cloudOnly = !cloudOnly; site.visible = !cloudOnly; scene.background = cloudOnly ? new THREE.Color(0x0b0b0b) : null; ctx.scene.getObjectByName('sky')!.visible = !cloudOnly; }
+    if (e.code === 'KeyV') { cloudOnly = !cloudOnly; site.visible = !cloudOnly; scene.background = cloudOnly ? new THREE.Color(0x0b0b0b) : null; ctx.scene.getObjectByName('sky')!.visible = !cloudOnly && sky(); if (!cloudOnly && night) scene.background = new THREE.Color(0x05070d); }
     if (e.code === 'KeyF') togglePlace();
     if (e.code === 'KeyE') toggleDoor();
     if (e.code === 'KeyG') dev.grabGcp(nearestGcp());
@@ -247,7 +255,9 @@ export function enterField(ctx: Ctx) {
   };
 
   let panelAcc = 0;
+  const fwd = new THREE.Vector3();
   ctx.frame = (dt) => {
+    if (night) { torch.position.copy(camera.position); camera.getWorldDirection(fwd); torch.target.position.copy(camera.position).add(fwd); }
     const moving = !!auto?.length || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => keys.has(k));
     still = !moving;
     if (controls!.isLocked && moving && placed) { ctx.toast('الجهاز على الأرض: شيله الأول (F)'); keys.clear(); still = true; }

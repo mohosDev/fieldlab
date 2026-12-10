@@ -48,7 +48,7 @@ export interface Mission {
     startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
     device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[]; envChanges: number;
   };
-  office: { optimized: Pose[] | null; fit: Fit | null; gcpRole: Record<string, 'control' | 'check' | 'off'>; adjusted: boolean; cleaned: boolean };
+  office: { optimized: Pose[] | null; fit: Fit | null; gcpRole: Record<string, 'control' | 'check' | 'off'>; adjusted: boolean; volumes: Record<number, number>; cleaned: boolean };
 }
 
 export function newMission(project: string, device: Device, world: WorldInfo, scenario: string): Mission {
@@ -57,7 +57,7 @@ export function newMission(project: string, device: Device, world: WorldInfo, sc
     prep: { battery: false, storage: false, mount: null, assembled: false },
     plan: { route: [], gcps: [], method: 'GCP' },
     field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [], envChanges: 0 },
-    office: { optimized: null, fit: null, gcpRole: {}, adjusted: false, cleaned: false },
+    office: { optimized: null, fit: null, gcpRole: {}, adjusted: false, volumes: {}, cleaned: false },
   };
 }
 

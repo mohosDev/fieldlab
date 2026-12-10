@@ -77,7 +77,7 @@ const WORLDS: Record<string, WorldInfo> = Object.fromEntries(([
       ],
       goals: ['رفع كامل للمبنى من بره والدور الأرضي من جوه. الدور التاني من السلم ميزة إضافية.', 'دقة نهائية بعد الربط أحسن من <b>3 سم</b> في نظام إحداثيات المشروع.', 'على الأقل <b>4 نقاط تحكم</b> موزعة حوالين المنطقة، وتتسجل أثناء الرفع.', 'ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.', 'سلّم ملف <b>LAS</b> متربط وتقرير.'],
       tips: ['الباب الأمامي مقفول: افتحه (<kbd>E</kbd>) <b>قبل</b> ما تبدأ التسجيل، لأن أي تغيير في المكان أثناء الرفع بيبوّظ المطابقة.', 'عدّي الباب ببطء ووشّك ناحية الأوضة، والسلم كمان ببطء.'],
-      scenarios: [{ id: 'day', name: 'نهار · فاضي', available: true }, { id: 'crowd', name: 'ناس ماشيين (ghosting)', available: true }, { id: 'night', name: 'ليل', available: false }],
+      scenarios: [{ id: 'day', name: 'نهار · فاضي', available: true }, { id: 'crowd', name: 'ناس ماشيين (ghosting)', available: true }, { id: 'night', name: 'ليل', available: true }],
     },
     {
       id: 'office', name: 'مبنى إداري · ممر طويل', env: ['indoor'], available: true,
@@ -115,7 +115,7 @@ const WORLDS: Record<string, WorldInfo> = Object.fromEntries(([
       blurb: 'هيكل خرساني دورين تحت الإنشاء، وأعمدة وبلاطات، وأكوام ردم، وحفرة أساسات، وسقالات.',
       area: 70 * 60, target: 0.03, hullMin: 0.3, gate: { x: 0, z: 30 }, view: { x0: -36, x1: 36, z0: -30, z1: 34 },
       areas: [{ name: 'حوالين الهيكل', rect: [-30, 30, -26, 26], y: [-3, 3], required: true }, { name: 'جوه الدور الأرضي', rect: [-10, 10, -7, 7], y: [-1, 3], required: false }],
-      goals: ['رفع الهيكل والأكوام والحفرة.', 'حساب كميات الحفر والردم (قريبًا).'],
+      goals: ['رفع الهيكل والأكوام والحفرة.', 'احسب حجم الأكوام التلاتة من السحابة (تبويب الاستخراج).'],
       tips: ['الأرض مش مستوية: انتبه للحفرة.'],
       scenarios: day(),
     },

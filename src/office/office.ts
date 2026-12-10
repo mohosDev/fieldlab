@@ -6,6 +6,8 @@ import { bestPoses, type Mission } from '../app/mission';
 import { applyLoopClosures, applyGnss, rmsError, type Pose } from '../core/slam/trajectory';
 import { fit4, apply, invApply, toCrs, hullCoverage, SITE_CRS, type ENH } from '../core/slam/georef';
 import { writeLas } from '../core/formats/las';
+import { writePly, writeDxfPoints } from '../core/formats/ply-dxf';
+import { PILES, pileVolume } from '../world/site';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../field/field';
 import { sfx } from '../ui/audio';
@@ -67,12 +69,14 @@ export function enterOffice(ctx: Ctx) {
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true }));
   pts.frustumCulled = false; dress.add(pts);
   let colorBy: 'intensity' | 'height' = 'intensity';
+  let secOn = false, secH = 1.2; const SEC_HALF = 0.05;
   const tmp = { x: 0, y: 0, z: 0 }, col = new THREE.Color();
   const refresh = () => {
     const poses = bestPoses(m), pos = geo.attributes.position as THREE.BufferAttribute, cc = geo.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) {
       f.cloud.place(i, poses, tmp); if (m.office.cleaned && f.cloud.dyn[i]) tmp.y = -9999; pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
-      if (colorBy === 'intensity') { const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
+      if (secOn) { if (Math.abs(tmp.y - secH) < SEC_HALF) col.setRGB(0.72, 0.94, 0.24); else col.setRGB(0.22, 0.22, 0.24); }
+      else if (colorBy === 'intensity') { const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
       else col.setHSL(0.66 - Math.min(1, Math.max(0, tmp.y / 9)) * 0.66, 0.8, 0.5);
       cc.setXYZ(i, col.r, col.g, col.b);
     }
@@ -102,8 +106,9 @@ export function enterOffice(ctx: Ctx) {
   // tabs
   $('officeTabs').querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => {
     $('officeTabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    for (const t of ['traj', 'gcp', 'export']) $(`tab-${t}`).hidden = t !== b.dataset.v;
+    for (const t of ['traj', 'gcp', 'extract', 'export']) $(`tab-${t}`).hidden = t !== b.dataset.v;
     if (b.dataset.v === 'gcp') renderGcp();
+    if (b.dataset.v === 'extract') drawPlan();
   }));
   $('ofColor').onclick = () => { colorBy = colorBy === 'intensity' ? 'height' : 'intensity'; refresh(); };
   $('ofReal').onclick = () => { showTruth = !showTruth; site.visible = showTruth; drawPaths(); };
@@ -204,15 +209,80 @@ export function enterOffice(ctx: Ctx) {
     ctx.toast('✓ المسار اتظبط على نقاط الـ Control. راجع RMS Check');
   };
 
+  // ---------- extraction: measure, volume, horizontal section ----------
+  const P = () => geo.attributes.position as THREE.BufferAttribute;
+  const marks = new THREE.Group(); marks.name = 'exMarks'; dress.add(marks);
+  const dot = (p: THREE.Vector3) => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshBasicMaterial({ color: 0xb8f03c, depthTest: false })); s.position.copy(p); s.renderOrder = 3; marks.add(s); };
+  const ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.15;
+  let pickMode: 'measure' | 'volume' | null = null; const picks: THREE.Vector3[] = [];
+  const el = ctx.renderer.domElement; let down: [number, number] | null = null;
+  el.onpointerdown = (e) => { down = [e.clientX, e.clientY]; };
+  el.onpointerup = (e) => {
+    if (!pickMode || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; // a drag is orbiting, not picking
+    const r = el.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const hit = ray.intersectObject(pts)[0];
+    if (!hit) return ctx.toast('مفيش نقط هنا، دوس على السحابة نفسها');
+    pick(hit.point.clone());
+  };
+  const out = (rows: [string, string][]) => ($('exMeasureOut').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''));
+  function pick(p: THREE.Vector3) {
+    dot(p); picks.push(p); sfx.beep();
+    if (pickMode === 'measure' && picks.length === 2) {
+      const [a, b] = picks;
+      marks.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: 0xb8f03c, depthTest: false })));
+      out([['3D', `${a.distanceTo(b).toFixed(3)} m`], ['أفقي', `${Math.hypot(a.x - b.x, a.z - b.z).toFixed(3)} m`], ['رأسي', `${Math.abs(a.y - b.y).toFixed(3)} m`]]);
+      pickMode = null;
+    } else if (pickMode === 'volume') { volumeAt(p); pickMode = null; }
+  }
+  $('exMeasure').onclick = () => { pickMode = 'measure'; picks.length = 0; marks.clear(); out([]); ctx.toast('اختار أول نقطة'); };
+  // shortcut: base plane = median height of a ring around the pile (flat ground assumed); upgrade to a fitted plane/DTM for sloped sites
+  function volumeAt(c: THREE.Vector3, R = 5.5, cell = 0.25) {
+    const pa = P(), ring: number[] = [], sum = new Map<number, [number, number]>(), G = Math.ceil(R / cell);
+    for (let i = 0; i < n; i++) {
+      const dx = pa.getX(i) - c.x, dz = pa.getZ(i) - c.z, d = Math.hypot(dx, dz), y = pa.getY(i);
+      if (d > R + 1 || y < -50) continue;
+      if (d > R) { ring.push(y); continue; }
+      const key = (Math.floor(dx / cell) + G) * 4096 + Math.floor(dz / cell) + G, s = sum.get(key);
+      if (s) { s[0] += y; s[1]++; } else sum.set(key, [y, 1]);
+    }
+    if (ring.length < 20) return ctx.toast('مفيش نقط كفاية حوالين المكان ده');
+    ring.sort((a, b) => a - b); const base = ring[ring.length >> 1];
+    let v = 0; for (const [y, k] of sum.values()) v += Math.max(0, y / k - base) * cell * cell;
+    const i = PILES.findIndex((q) => Math.hypot(q.x - c.x, q.z - c.z) < 3);
+    if (i >= 0) m.office.volumes[i] = v;
+    out([['الحجم', `${v.toFixed(2)} m³`], ['منسوب القاعدة', `${base.toFixed(2)} m`], ['المساحة', `${(sum.size * cell * cell).toFixed(1)} m²`], ['الكومة', i >= 0 ? `#${i + 1}` : '—']]);
+    sfx.success();
+    return v;
+  }
+  $('exVolume').hidden = !PILES.length || m.world.id !== 'site';
+  $('exVolume').onclick = () => { pickMode = 'volume'; picks.length = 0; marks.clear(); out([]); ctx.toast('دوس على قمة الكومة'); };
+  const slice = () => { const pa = P(), r: number[] = []; for (let i = 0; i < n; i++) if (Math.abs(pa.getY(i) - secH) < SEC_HALF) r.push(i); return r; };
+  function drawPlan() {
+    const cv = $<HTMLCanvasElement>('exPlan'), g = cv.getContext('2d')!, V = m.world.view, pa = P();
+    const sc = Math.min(cv.width / (V.x1 - V.x0), cv.height / (V.z1 - V.z0));
+    g.fillStyle = '#0b0b0b'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#b8f03c';
+    for (const i of slice()) g.fillRect((pa.getX(i) - V.x0) * sc, (pa.getZ(i) - V.z0) * sc, 1, 1);
+  }
+  $('exSec').oninput = (e) => { secH = +(e.target as HTMLInputElement).value; $('exSecH').textContent = `${secH.toFixed(2)} m`; drawPlan(); if (secOn) refresh(); };
+  $<HTMLInputElement>('exSecOn').checked = false;
+  $('exSecOn').onchange = (e) => { secOn = (e.target as HTMLInputElement).checked; refresh(); };
+  const toOut = (p: { x: number; y: number; z: number }) => { const fit = m.office.fit; const q = fit ? apply(fit, p) : { e: p.x, n: -p.z, h: p.y }; return { x: q.e, y: q.n, z: q.h }; };
+
   // export
   const download = (data: BlobPart, name: string, type: string) => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
+  // ghosts out (once cleaned) and, if asked, only what's inside the project limits
+  const exportable = () => {
+    const V = m.world.view, crop = $<HTMLInputElement>('exCrop').checked, pa = P();
+    return [...Array(n).keys()].filter((i) => !(m.office.cleaned && f.cloud.dyn[i]) && (!crop || (pa.getX(i) > V.x0 && pa.getX(i) < V.x1 && pa.getZ(i) > V.z0 && pa.getZ(i) < V.z1)));
+  };
   const safeName = m.project.replace(/[^\w؀-ۿ-]+/g, '_');
   $('exLas').onclick = () => {
     const poses = bestPoses(m), fit = m.office.fit;
-    const keep = [...Array(n).keys()].filter((i) => !(m.office.cleaned && f.cloud.dyn[i])), k = keep.length;
+    const keep = exportable(), k = keep.length;
     const e = new Float64Array(k), nn = new Float64Array(k), h = new Float64Array(k), it = new Float32Array(k);
     keep.forEach((i, j) => {
       f.cloud.place(i, poses, tmp);
@@ -221,13 +291,23 @@ export function enterOffice(ctx: Ctx) {
     });
     download(writeLas({ e, n: nn, h, intensity: it, count: k }), `${safeName}${fit ? '_georef' : '_local'}.las`, 'application/octet-stream');
   };
+  $('exPly').onclick = () => {
+    const keep = exportable(), k = keep.length, x = new Float64Array(k), y = new Float64Array(k), z = new Float64Array(k), it = new Float32Array(k), poses = bestPoses(m);
+    keep.forEach((i, j) => { f.cloud.place(i, poses, tmp); const q = toOut(tmp); x[j] = q.x; y[j] = q.y; z[j] = q.z; it[j] = f.cloud.intensity[i]; });
+    download(writePly(x, y, z, it, k), `${safeName}${m.office.fit ? '_georef' : '_local'}.ply`, 'application/octet-stream');
+  };
+  $('exDxf').onclick = () => {
+    const pa = P(), rows = slice().map((i) => toOut({ x: pa.getX(i), y: pa.getY(i), z: pa.getZ(i) }));
+    if (!rows.length) return ctx.toast('القطاع فاضي: غيّر الارتفاع');
+    download(writeDxfPoints(rows), `${safeName}_section_${secH.toFixed(2)}m.dxf`, 'application/dxf');
+  };
   $('exTraj').onclick = () => {
     const fit = m.office.fit;
     const rows = bestPoses(m).map((p) => { const q = fit ? apply(fit, p) : { e: p.x, n: -p.z, h: p.y }; return `${p.t.toFixed(2)},${q.e.toFixed(3)},${q.n.toFixed(3)},${q.h.toFixed(3)},${(p.yaw * 180 / Math.PI).toFixed(2)}`; });
     download(['time,E,N,H,heading_deg', ...rows].join('\n'), `${safeName}_trajectory.csv`, 'text/csv');
   };
   $('toReport').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('report'); };
-  (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click(), runAdj: () => $('runAdj').click(), role: (id: string, r: 'control' | 'check' | 'off') => { m.office.gcpRole[id] = r; m.office.fit = null; } };
+  (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click(), runAdj: () => $('runAdj').click(), volumeAt: (x: number, y: number, z: number) => volumeAt(new THREE.Vector3(x, y, z)), section: (h: number) => { secH = h; return slice().length; }, role: (id: string, r: 'control' | 'check' | 'off') => { m.office.gcpRole[id] = r; m.office.fit = null; } };
 }
 
 // ---------- report ----------
@@ -240,6 +320,7 @@ export function scoreMission(m: Mission): Score {
   parts.push({ name: 'التجهيز', got: prepOk ? 5 : 0, max: 5 });
   const errs = f.procErrors;
   parts.push({ name: 'إجراءات تشغيل الجهاز', got: Math.max(0, 5 - errs), max: 5 });
+  if (m.scenario === 'night') notes.push(f.camera ? 'شغّلت الكاميرا بالليل: الصور ضلمة ومالهاش فايدة في التلوين، وصرفت مساحة على الفاضي. الليزر بس كان كفاية.' : '✓ قفلت الكاميرا بالليل، صح: الليزر مش محتاج نور.');
   if (errs) notes.push(`عملت ${errs} غلطة في تشغيل الجهاز (ترتيب التشغيل، أو الحركة وقت الثبات، أو النسخ). راجع درس "الرفع في الموقع".`);
 
   const method = m.plan.method;
@@ -298,6 +379,11 @@ export function scoreMission(m: Mission): Score {
   } else {
     parts.push({ name: 'الدقة النهائية', got: 0, max: 40 });
     notes.push(method === 'RTK' ? 'ما شغلتش SLAM + GNSS في المعالجة، فالداتا مش في نظام إحداثيات المشروع.' : 'ما عملتش ربط بالـ GCPs، فالداتا مش في نظام إحداثيات المشروع.');
+  }
+  if (m.world.id === 'site') {
+    const got = Object.entries(m.office.volumes);
+    if (!got.length) notes.push('ما حسبتش حجم الأكوام (تبويب الاستخراج ← حجم كومة).');
+    for (const [k, v] of got) { const t = pileVolume(PILES[+k]); notes.push(`حجم الكومة #${+k + 1}: ${v.toFixed(1)} م³، والحقيقي ${t.toFixed(1)} م³ (فرق ${((100 * (v - t)) / t).toFixed(1)}%).`); }
   }
   return { total: parts.reduce((s, p) => s + p.got, 0), accuracy, parts, notes };
 }

@@ -279,6 +279,12 @@ function buildStreet(add: Add, box: Box) {
   }
 }
 
+/** Stockpiles on the construction site (also the volume-extraction answer key). */
+export const PILES = [{ x: -22, z: -12, r: 4, h: 3 }, { x: -16, z: 16, r: 3, h: 2.2 }, { x: 24, z: 12, r: 3.5, h: 2.6 }];
+const PILE_SIDES = 18;
+/** True volume of a pile as modelled: a cone over an 18-gon base. */
+export const pileVolume = (p: { r: number; h: number }) => ((PILE_SIDES / 2) * p.r * p.r * Math.sin((2 * Math.PI) / PILE_SIDES) * p.h) / 3;
+
 /** Construction site: two-storey RC frame, foundation pit, stockpiles, scaffolding, site fence. */
 function buildConstruction(add: Add, box: Box) {
   // ground as four slabs around a 10×6 m pit (x 14…24, z −14…−8), pit floor at −2 m
@@ -295,7 +301,7 @@ function buildConstruction(add: Add, box: Box) {
   for (let sx = -9; sx <= 9; sx += 2) { add(new THREE.CylinderGeometry(0.03, 0.03, 7, 6).translate(0, 3.5, 0), 'metal', sx, 0, 7.4); add(new THREE.CylinderGeometry(0.03, 0.03, 7, 6).translate(0, 3.5, 0), 'metal', sx, 0, 8.4); }
   for (const y of [2, 4, 6]) box(19, 0.05, 1, 'wood', 0, y, 7.9);
   // stockpiles and materials
-  for (const [x, z, r, h] of [[-22, -12, 4, 3], [-16, 16, 3, 2.2], [24, 12, 3.5, 2.6]]) add(new THREE.ConeGeometry(r, h, 18).translate(0, h / 2, 0), 'bark', x, 0, z);
+  for (const { x, z, r, h } of PILES) add(new THREE.ConeGeometry(r, h, PILE_SIDES).translate(0, h / 2, 0), 'bark', x, 0, z);
   for (let i = 0; i < 4; i++) box(6, 0.3, 1.2, 'metal', 20, i * 0.3, 18 + i * 0.1);              // steel stack
   box(2.4, 2.6, 6, 'paint', -26, 0, 20);                                                          // site cabin
   // site fence
