@@ -7,7 +7,7 @@ import { DEVICES, WORLDS_BY_DEVICE, ENV_LABEL, type Env } from './devices/catalo
 import { TECH, ACADEMY, NAME_HINT, nameSuggestions, type Slide } from './shell/lessons';
 import { sfx } from './ui/audio';
 import { newMission } from './app/mission';
-import { $, type Ctx, type Screen } from './app/ctx';
+import { $, ls, type Ctx, type Screen } from './app/ctx';
 import { enterPlan, resetTop } from './shell/plan';
 import { enterField, resetWorker } from './field/field';
 import { enterTransfer, enterOffice, enterReport } from './office/office';
@@ -16,7 +16,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 (THREE.BufferGeometry.prototype as any).computeBoundsTree = computeBoundsTree;
 
 // ---------- renderer & world ----------
-const settings = { quality: localStorage.getItem('fl.quality') ?? 'high', sens: +(localStorage.getItem('fl.sens') ?? 1) };
+const settings = { quality: ls.getItem('fl.quality') ?? 'high', sens: +(ls.getItem('fl.sens') ?? 1) };
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality === 'high' ? 2 : 1));
@@ -147,7 +147,7 @@ $('lsNext').onclick = () => {
   sfx.success(); lesson.onDone?.(); go(lesson.exit);
 };
 $('lsExit').onclick = () => lesson && go(lesson.exit);
-const doneMods = new Set<string>(JSON.parse(localStorage.getItem('fl.academy') || '[]'));
+const doneMods = new Set<string>(JSON.parse(ls.getItem('fl.academy') || '[]'));
 function renderAcademy() {
   $('academyGrid').innerHTML = ACADEMY.map((m, i) => {
     const img = m.slides.find((s) => s.img)?.img;
@@ -157,7 +157,7 @@ function renderAcademy() {
   }).join('');
   $('academyGrid').querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => {
     const m = ACADEMY.find((x) => x.id === b.dataset.m)!;
-    playLesson(m.slides, m.title, 'academy', () => { doneMods.add(m.id); localStorage.setItem('fl.academy', JSON.stringify([...doneMods])); });
+    playLesson(m.slides, m.title, 'academy', () => { doneMods.add(m.id); ls.setItem('fl.academy', JSON.stringify([...doneMods])); });
   }));
 }
 function renderWorlds() {
@@ -209,8 +209,8 @@ $<HTMLInputElement>('setSens').value = String(settings.sens);
 $<HTMLInputElement>('setVol').value = String(sfx.settings.volume);
 $('setVol').oninput = (e) => { sfx.set({ volume: +(e.target as HTMLInputElement).value, muted: false }); paintSound(); };
 $('setVol').onchange = () => sfx.success();
-$('setQuality').onchange = (e) => { settings.quality = (e.target as HTMLSelectElement).value; localStorage.setItem('fl.quality', settings.quality); toast('هيتطبق بعد إعادة التحميل'); };
-$('setSens').oninput = (e) => { settings.sens = +(e.target as HTMLInputElement).value; localStorage.setItem('fl.sens', String(settings.sens)); };
+$('setQuality').onchange = (e) => { settings.quality = (e.target as HTMLSelectElement).value; ls.setItem('fl.quality', settings.quality); toast('هيتطبق بعد إعادة التحميل'); };
+$('setSens').oninput = (e) => { settings.sens = +(e.target as HTMLInputElement).value; ls.setItem('fl.sens', String(settings.sens)); };
 $('retry').onclick = () => { ctx.mission = null; pickScenario = ''; go('newproject'); };
 
 // ---------- loop ----------

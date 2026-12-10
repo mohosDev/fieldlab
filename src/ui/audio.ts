@@ -1,6 +1,7 @@
+import { ls } from '../app/ctx';
 // UI + device sounds, synthesized with Web Audio (no files to load or license).
 type Wave = OscillatorType;
-const saved = (() => { try { return JSON.parse(localStorage.getItem('fl.audio') || 'null'); } catch { return null; } })();
+const saved = (() => { try { return JSON.parse(ls.getItem('fl.audio') || 'null'); } catch { return null; } })();
 let ctx: AudioContext | null = null;
 let volume: number = saved?.volume ?? 0.5;
 let muted: boolean = saved?.muted ?? false;
@@ -50,6 +51,6 @@ export const sfx = {
   set(s: { volume?: number; muted?: boolean }) {
     volume = s.volume ?? volume; muted = s.muted ?? muted;
     if (muted) sfx.hum(false);
-    localStorage.setItem('fl.audio', JSON.stringify({ volume, muted }));
+    ls.setItem('fl.audio', JSON.stringify({ volume, muted }));
   },
 };

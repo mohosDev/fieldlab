@@ -25,3 +25,8 @@ export interface Ctx {
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** localStorage, or an in-memory stand-in where the browser blocks it (sandboxed frames). */
+export const ls: Pick<Storage, 'getItem' | 'setItem'> = (() => {
+  try { localStorage.getItem('fl'); return localStorage; } catch { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; }
+})();

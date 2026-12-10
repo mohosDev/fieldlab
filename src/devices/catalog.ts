@@ -18,11 +18,11 @@ const L = '#B8F03C', P = '#fff';
 
 export const DEVICES: Device[] = [
   {
-    id: 'slam', name: 'SLAM Scanner', family: 'SLAM · محمول', img: '/img/cat/slam.png', available: true, envs: ['indoor', 'outdoor'],
+    id: 'slam', name: 'SLAM Scanner', family: 'SLAM · محمول', img: 'img/cat/slam.png', available: true, envs: ['indoor', 'outdoor'],
     blurb: 'رفع وإنت ماشي، باليد أو على الظهر. الجهاز بيبني الخريطة ويحدد مكانه في نفس الوقت.',
     slam: { channels: 16, vFov: [-55, 85], azSamples: 240, sweepHz: 5, minRange: 0.5, maxRange: 70, rangeNoiseM: 0.012, batteryMin: 90, storageGB: 256, mbPerMin: 180, poleHeight: 1.25 },
   },
-  { id: 'tls', name: 'Fixed Laser Scanner', family: 'TLS · ثابت', img: '/img/cat/tls.png', available: false, envs: ['indoor', 'outdoor'], blurb: 'وقفات على ترايبود، وتداخل بين الوقفات، وربط. أعلى دقة وكثافة.' },
+  { id: 'tls', name: 'Fixed Laser Scanner', family: 'TLS · ثابت', img: 'img/cat/tls.png', available: false, envs: ['indoor', 'outdoor'], blurb: 'وقفات على ترايبود، وتداخل بين الوقفات، وربط. أعلى دقة وكثافة.' },
   {
     id: 'mms', name: 'Mobile Mapping', family: 'MMS · على عربية', available: false, envs: ['outdoor'], blurb: 'رفع الطرق والشوارع والممرات من عربية ماشية، مع GNSS و IMU.',
     img: svg(`<rect x="14" y="42" width="84" height="24" fill="${P}"/><path d="M26 42 L36 28 H76 L86 42" fill="${P}"/><circle cx="34" cy="68" r="8" fill="${P}"/><circle cx="80" cy="68" r="8" fill="${P}"/><rect x="48" y="14" width="18" height="14" fill="${L}"/><path d="M57 14 V8"/><path d="M66 20 L104 10 M66 22 L106 28" stroke="${L}" stroke-width="4"/><path d="M66 20 L104 10 M66 22 L106 28" stroke-width="1"/>`),
@@ -64,7 +64,7 @@ const LOCKED = { area: 0, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 0 }, vie
 export const WORLDS_BY_DEVICE: Record<string, WorldInfo[]> = {
   slam: [
     {
-      id: 'villa', img: '/img/learn/villa-floorplan.jpg', name: 'فيلا وحديقة', env: ['outdoor', 'indoor'], available: true,
+      id: 'villa', img: 'img/learn/villa-floorplan.jpg', name: 'فيلا وحديقة', env: ['outdoor', 'indoor'], available: true,
       blurb: 'مبنى دورين بباب وسلم وبلكونة، وحديقة مقفولة بسور. بتربط الخارجي بالداخلي من الباب. مناسب لأول رفع.',
       area: 40 * 36, target: 0.03, hullMin: 0.35, gate: { x: 0, z: 21 }, view: { x0: -24, x1: 24, z0: -20, z1: 26 },
       areas: [

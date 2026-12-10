@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MATERIALS } from '../core/physics';
 
 const tex = (name: string, repeat: number) => {
-  const t = new THREE.TextureLoader().load(`/textures/${name}_diff.jpg`);
+  const t = new THREE.TextureLoader().load(`textures/${name}_diff.jpg`);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
   t.colorSpace = THREE.SRGBColorSpace;
