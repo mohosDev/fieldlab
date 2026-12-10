@@ -126,3 +126,13 @@ describe('GCP adjustment helpers', () => {
     expect(rmsError(out, tr.truth)).toBeLessThan(rmsError(tr.est, tr.truth));
   });
 });
+
+describe('pose graph with control points', () => {
+  it('anchors are met and the walk between them improves', () => {
+    const w = walkSquare(2), tr = new Trajectory(9); w.forEach((p) => tr.push(p, 2));
+    const ks = [300, 700, 1100, w.length - 50];
+    const out = applyLoopClosures(tr.est, tr.truth, [], ks.map((k) => ({ k, x: tr.truth[k].x, y: tr.truth[k].y, z: tr.truth[k].z })));
+    for (const k of ks) expect(Math.hypot(out[k].x - tr.truth[k].x, out[k].z - tr.truth[k].z)).toBeLessThan(0.005);
+    expect(rmsError(out, tr.truth)).toBeLessThan(0.6 * rmsError(tr.est, tr.truth));
+  });
+});

@@ -78,12 +78,15 @@ export function detectLoop(truth: Pose[], j: number, radius = 2, minGap = 30): n
  * steps in proportion to distance walked (drift grows with distance), solving every loop together by least squares:
  * first heading, then re-integrated positions. Minimum-norm solution c = W·Aᵀ(A·W·Aᵀ + I/λ)⁻¹·r, where A marks
  * which steps each loop spans — an L×L system (L = loops), so it stays fast for long walks.
- * shortcut: heading and translation solved in sequence (not jointly) and loops weighted equally.
+ * Control points (anchors) join the translation solve as constraints from the start to their pose.
+ * shortcut: heading and translation solved in sequence (not jointly); loops and anchors weighted equally and treated as exact.
  */
-export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure[]): Pose[] {
+export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure[], anchors: { k: number; x: number; y: number; z: number }[] = []): Pose[] {
   const N = est.length, out = est.map((p) => ({ ...p }));
   const L = loops.filter(({ i, j }) => i >= 0 && j > i && j < N);
-  if (!L.length || N < 2) return out;
+  // control points: absolute positions at pose k = a constraint on the corrections summed over (0, k]
+  const A = [...new Map(anchors.filter((a) => a.k > 0 && a.k < N).map((a) => [a.k, a])).values()];
+  if ((!L.length && !A.length) || N < 2) return out;
   // odometry in the body frame
   const step = est.map((p, k) => {
     if (!k) return { bx: 0, bz: 0, dy: 0, dyaw: 0, w: 0 };
@@ -92,21 +95,18 @@ export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure
   });
   const pre = new Float64Array(N + 1); for (let k = 1; k < N; k++) pre[k + 1] = pre[k] + step[k].w;
   const span = (a: number, b: number) => (b > a ? pre[b + 1] - pre[a + 1] : 0); // Σ w over steps (a, b]
-  const M = L.map((p) => L.map((q) => span(Math.max(p.i, q.i), Math.min(p.j, q.j))));
-  for (let k = 0; k < L.length; k++) M[k][k] += 1e-6;
-  const solve = (r: number[]) => {
-    const A = M.map((row, k) => [...row, r[k]]), n = r.length;
+  // solve for the minimum-norm per-step corrections meeting every constraint (each spans steps (i, j]), then spread them
+  const correct = (C: LoopClosure[], r: number[]) => {
+    const n = C.length, S = C.map((p, a) => [...C.map((q) => span(Math.max(p.i, q.i), Math.min(p.j, q.j))), r[a]]);
+    for (let k = 0; k < n; k++) S[k][k] += 1e-6;
     for (let c = 0; c < n; c++) {
-      let piv = c; for (let k = c + 1; k < n; k++) if (Math.abs(A[k][c]) > Math.abs(A[piv][c])) piv = k;
-      [A[c], A[piv]] = [A[piv], A[c]];
-      for (let k = 0; k < n; k++) if (k !== c) { const f = A[k][c] / A[c][c]; for (let m = c; m <= n; m++) A[k][m] -= f * A[c][m]; }
+      let piv = c; for (let k = c + 1; k < n; k++) if (Math.abs(S[k][c]) > Math.abs(S[piv][c])) piv = k;
+      [S[c], S[piv]] = [S[piv], S[c]];
+      for (let k = 0; k < n; k++) if (k !== c) { const f = S[k][c] / S[c][c]; for (let m = c; m <= n; m++) S[k][m] -= f * S[c][m]; }
     }
-    return A.map((row, k) => row[n] / row[k]);
-  };
-  // per-step correction = w_k · Σ_{loops covering k} μ_l
-  const spread = (mu: number[]) => {
+    // per-step correction = w_k · Σ_{constraints covering k} μ
     const acc = new Float64Array(N + 1);
-    L.forEach(({ i, j }, l) => { acc[i + 1] += mu[l]; acc[j + 1] -= mu[l]; });
+    C.forEach(({ i, j }, l) => { const mu = S[l][n] / S[l][l]; acc[i + 1] += mu; acc[j + 1] -= mu; });
     const c = new Float64Array(N); let run = 0;
     for (let k = 1; k < N; k++) { run += acc[k]; c[k] = run * step[k].w; }
     return c;
@@ -122,7 +122,7 @@ export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure
   };
   // 1) heading
   const ry = L.map(({ i, j }) => wrap(wrap(truth[j].yaw - truth[i].yaw) - wrap(est[j].yaw - est[i].yaw)));
-  const cy = spread(solve(ry));
+  const cy = L.length ? correct(L, ry) : new Float64Array(N);
   integrate(cy);
   // 2) translation, with corrected heading
   const ex: number[] = [], ey: number[] = [], ez: number[] = [];
@@ -131,7 +131,9 @@ export function applyLoopClosures(est: Pose[], truth: Pose[], loops: LoopClosure
     const r = wrap(ei.yaw - ti.yaw), c = Math.cos(r), s = Math.sin(r), rx = tj.x - ti.x, rz = tj.z - ti.z;
     ex.push(ei.x + rx * c + rz * s - out[j].x); ez.push(ei.z - rx * s + rz * c - out[j].z); ey.push(ei.y + (tj.y - ti.y) - out[j].y);
   }
-  integrate(cy, spread(solve(ex)), spread(solve(ey)), spread(solve(ez)));
+  for (const a of A) { ex.push(a.x - out[a.k].x); ey.push(a.y - out[a.k].y); ez.push(a.z - out[a.k].z); }
+  const C = [...L, ...A.map((a) => ({ i: 0, j: a.k }))];
+  integrate(cy, correct(C, ex), correct(C, ey), correct(C, ez));
   return out;
 }
 

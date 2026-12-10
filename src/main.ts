@@ -230,3 +230,4 @@ renderer.setAnimationLoop(() => {
 go('launcher');
 
 (window as any).__fieldlab = ctx; // test hook
+if (import.meta.env.DEV) import('./dev/drive');

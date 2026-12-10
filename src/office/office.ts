@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { $, fmtTime, type Ctx } from '../app/ctx';
 import { bestPoses, type Mission } from '../app/mission';
-import { applyLoopClosures, applyGnss, applyAnchors, rmsError, type Pose } from '../core/slam/trajectory';
+import { applyLoopClosures, applyGnss, rmsError, type Pose } from '../core/slam/trajectory';
 import { fit4, apply, invApply, toCrs, hullCoverage, SITE_CRS, type ENH } from '../core/slam/georef';
 import { writeLas } from '../core/formats/las';
 import { rng, gauss } from '../core/physics';
@@ -192,14 +192,14 @@ export function enterOffice(ctx: Ctx) {
   };
   $('runAdj').onclick = () => {
     if (!m.office.fit || m.office.adjusted) return;
-    // each control point says where the device really was at that moment → correct the trajectory there, interpolate between
+    // each control point says where the device really was at that moment → re-solve the pose graph with those as constraints
     const poses = bestPoses(m), fit = m.office.fit;
     const anchors = withRole('control').map(({ o, k }) => {
-      const meas = gcpMeasured(m, k, poses), t = invApply(fit, known(o.id));
-      return { k: o.pose, dx: t.x - meas.x, dy: t.y - meas.y, dz: t.z - meas.z, dyaw: 0 };
+      const meas = gcpMeasured(m, k, poses), t = invApply(fit, known(o.id)), p = poses[o.pose];
+      return { k: o.pose, x: p.x + t.x - meas.x, y: p.y + t.y - meas.y, z: p.z + t.z - meas.z };
     });
     preAdjust = m.office.optimized;
-    m.office.optimized = applyAnchors(poses, anchors); m.office.adjusted = true;
+    m.office.optimized = applyLoopClosures(f.traj.est, f.traj.truth, f.loops, anchors); m.office.adjusted = true; // loops + control points solved together
     computeFit(); refresh(); renderGcp(); sfx.success();
     ctx.toast('✓ المسار اتظبط على نقاط الـ Control. راجع RMS Check');
   };
