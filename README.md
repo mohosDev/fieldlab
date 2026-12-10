@@ -1,19 +1,34 @@
-# FIELDLAB — محاكي المسح الليزري (from zero)
+# FIELDLAB — محاكي المسح الميداني
 
-خطة المنتج: `../04_SLAM_Scanner_Lab/docs/Premium_Blueprint.md`
+محاكي في المتصفح لتدريب المساحين على أجهزة المسح، بيمشي من تجهيز الجهاز لحد تسليم الداتا. أول جهاز كامل فيه هو SLAM Scanner.
+الرؤية والمراحل موجودين في `docs/SLAM_Platform_Vision.md`.
+
+## التشغيل
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173
-npm test        # vitest
-npm run build
+npm run dev        # نسخة التطوير: كل الأجهزة والخرايط · http://localhost:5173
+npm run dev:prod   # زي الـ Production: SLAM بس
+npm test           # vitest
+npm run build      # Production → dist/
+npm run build:dev  # التطوير → dist-dev/
 ```
 
-- `src/scan/spec.ts`: مواصفات الأجهزة، والمعادلة اللي بتحوّل spacing@10m لـ resolution والوقت والحجم
-- `src/scan/physics.ts`: الانعكاسية، وزاوية السقوط، والـ noise، والزجاج
-- `src/scan/scan.worker.ts`: ray casting بالـ BVH جوه Worker، والنقط بتتبعت على دفعات
-- `src/scan/station.ts`: قواعد الوقفة (ميل أقل من 30°، وبعد 20 سم عن أي جسم)
-- `src/scene/site.ts`: موقع الفيلا (procedural)، وكل mesh ليه مادة ليزر
-- `src/main.ts`: العرض، والتحكم، والـ panel، والـ HUD، والـ minimap
+## الـ Branches
+
+- `dev`: الشغل اليومي بيتعمل هنا.
+- `main`: الـ Production. بيتحدث بـ fast-forward من `dev` لما حاجة تخلص.
+- المتغير `VITE_CHANNEL=dev` (في `src/app/channel.ts`) بيقرر إيه اللي يظهر. الحاجات اللي نازلة Production متسجلة في `RELEASED` جوه `src/devices/catalog.ts`.
+
+## الكود
+
+- `src/devices/catalog.ts`: الأجهزة، والخرايط، وإيه الخرايط المتاحة لكل جهاز (الأهداف، والنصايح، والدقة المطلوبة).
+- `src/devices/slam-device.ts`: جهاز SLAM كـ state machine: التشغيل، والـ Wi-Fi، والـ Init، والـ Start، والـ Grab GCP، والـ USB.
+- `src/world/site.ts`: بناء الخرايط: الفيلا، والمبنى الإداري، والنفق، والشارع، وموقع الإنشاء، والخزان.
+- `src/shell/`: التخطيط (`plan.ts`)، والدروس والأكاديمية (`lessons.ts`).
+- `src/field/`: الرفع في الموقع (`field.ts`)، والليزر في Worker (`lidar.worker.ts`): الـ BVH، والأبواب، والناس، والـ degeneracy.
+- `src/core/slam/`: الدريفت، والـ loop closure، والـ pose graph بنقاط التحكم، والـ GNSS، والربط (`georef.ts`).
+- `src/office/office.ts`: النقل بالـ USB، والمعالجة (optimization، والربط بـ Control و Check)، والاستخراج (قياس، وقطاع، وحجم)، والتصدير (LAS، و PLY، و DXF، و CSV)، والتقييم.
+- `src/dev/drive.ts`: driver للاختبارات الكاملة في المتصفح، بيشتغل في `npm run dev` بس (`__go(__runs.villaIn)` من الـ console).
 
 Textures: Poly Haven CC0. Fonts: IBM Plex (OFL).
