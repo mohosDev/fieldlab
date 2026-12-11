@@ -382,7 +382,15 @@ export function enterReport(ctx: Ctx) {
   const m = ctx.mission!, sc = scoreMission(m);
   $('scoreNum').textContent = String(sc.total);
   const raw = rmsError(m.field.traj.truth, m.field.traj.est);
-  $('reportStats').innerHTML = sc.parts.map((p) => `<div><dt>${p.name}</dt><dd>${p.got}/${p.max}</dd></div>`).join('') +
-    `<div><dt>دريفت خام (قبل التصحيح)</dt><dd>${(raw * 100).toFixed(1)} cm</dd></div><div><dt>الدقة النهائية</dt><dd>${sc.accuracy === null ? '—' : (sc.accuracy * 100).toFixed(1) + ' cm'}</dd></div>`;
-  $('reportNotes').innerHTML = sc.notes.map((t) => `<li class="${t.startsWith('✓') ? 'good' : ''}">${t}</li>`).join('');
+  $('reportStats').innerHTML = sc.parts.map((p) => {
+    const r = p.max ? p.got / p.max : 0;
+    return `<li data-level="${r >= 1 ? 'full' : r < 0.5 ? 'low' : 'mid'}"><span>${p.name}</span><b dir="ltr">${p.got}/${p.max}</b><i style="--r:${r.toFixed(3)}"></i></li>`;
+  }).join('');
+  $('reportMetrics').innerHTML =
+    `<div><dt>الدقة النهائية</dt><dd dir="ltr">${sc.accuracy === null ? '—' : (sc.accuracy * 100).toFixed(1) + ' cm'}</dd></div>` +
+    `<div><dt>دريفت خام (قبل التصحيح)</dt><dd dir="ltr">${(raw * 100).toFixed(1)} cm</dd></div>`;
+  $('reportVerdict').textContent = m.processing?.accepted ? 'النتيجة مقبولة للتسليم' : 'النتيجة محتاجة مراجعة قبل التسليم';
+  // facts (numbers, frames) read as information, not as mistakes
+  const info = /^Surface RMS|من المسار كان RTK FIX\.$|^إحداثيات LOCAL|^حجم الكومة/;
+  $('reportNotes').innerHTML = sc.notes.map((t) => `<li class="${t.startsWith('✓') ? 'good' : info.test(t) ? 'info' : ''}">${t}</li>`).join('');
 }

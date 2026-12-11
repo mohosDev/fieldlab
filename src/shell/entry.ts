@@ -64,6 +64,7 @@ const rows = [
   ['جارٍ تجهيز المحاكي','Preparing your simulator','正在准备模拟器'], ['تخطي','Skip','跳过'],
   ['محاكي','Field','现场'], ['المسح الميداني','Survey Simulator','测量模拟器'],
   ['محاكي المسح الميداني: من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.','Field survey simulator: from device preparation to data delivery. Practise every step.','野外测量模拟器：从设备准备到数据交付，练习每个步骤。'],
+  ['النتيجة مقبولة للتسليم','Result accepted for delivery','结果可交付'], ['النتيجة محتاجة مراجعة قبل التسليم','Result needs review before delivery','交付前需复查'],
   ['أصوات المحاكي','Simulator sounds','模拟器音效'], ['مستوى الصوت','Volume','音量'],
   ['عن بُعد','About BU\'D','关于 BU\'D'], ['التقييم النهائي','Final assessment','最终评估'], ['SLAM · Q15','SLAM · Q15','SLAM · Q15'],
   ['الخطوط: ثمانية Sans وOi وIBM Plex.','Fonts: Thmanyah Sans, Oi and IBM Plex.','字体：Thmanyah Sans、Oi 和 IBM Plex。'],
@@ -91,7 +92,11 @@ function localize(root: Node = document.body) {
 export function installEntry() {
   const languageGate = document.getElementById('languageGate')!;
   const boot = document.getElementById('bootGate')!;
-  const finish = () => { boot.hidden = true; document.getElementById('s-launcher')!.inert = false; };
+  const finish = () => {
+    document.getElementById('s-launcher')!.inert = false;
+    boot.classList.add('leaving'); // curtain lifts (CSS), then the gate leaves the tree
+    window.setTimeout(() => { boot.hidden = true; boot.classList.remove('leaving'); }, 620);
+  };
   document.getElementById('s-launcher')!.inert = true;
   const languageSelect = document.getElementById('setLang') as HTMLSelectElement;
   const applyLanguage = (next: Language) => {
@@ -103,7 +108,7 @@ export function installEntry() {
   };
   const start = (next: Language) => {
     applyLanguage(next); languageGate.hidden = true; boot.hidden = false;
-    window.setTimeout(finish, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 2800);
+    window.setTimeout(finish, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 2500);
   };
   document.querySelectorAll<HTMLButtonElement>('[data-language]').forEach(button => {
     button.onclick = () => start(button.dataset.language as Language);

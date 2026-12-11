@@ -17,7 +17,7 @@
   <!-- Static menu backdrop (replaces the moving 3D orbit behind menus) -->
   <div id="backdrop" class="backdrop"></div>
 
-  <section id="languageGate" class="entry-gate"><div><img class="gate-logo" src="branding/bud/bud-primary.svg" alt="بُعد" width="220" height="174" /><h1>اختر اللغة · Select language · 选择语言</h1><div class="language-options"><button class="btn" data-language="ar">العربية</button><button class="btn" data-language="en">English</button><button class="btn" data-language="zh">简体中文</button></div></div></section>
+  <section id="languageGate" class="entry-gate"><div><img class="gate-logo" src="branding/bud/bud-inverse.svg" alt="بُعد" width="220" height="174" /><h1>اختر اللغة · Select language · 选择语言</h1><div class="language-options"><button class="btn" data-language="ar">العربية</button><button class="btn" data-language="en">English</button><button class="btn" data-language="zh">简体中文</button></div></div></section>
   <section id="bootGate" class="entry-gate boot-gate" hidden><div><svg class="boot-logo" viewBox="0 0 820 650" role="img" aria-label="بُعد"><g transform="translate(-360 -20)">
 <path class="bl-back" pathLength="1" d="M418 505V264L1020 58V135" fill="none" stroke="#B8F03C" stroke-width="19" stroke-linejoin="miter"/>
 <path class="bl-front" pathLength="1" d="M488 530V318L1118 103V382" fill="none" stroke="#0B0B0B" stroke-width="17" stroke-linejoin="miter"/>
@@ -150,8 +150,8 @@
       <p class="tip">ارسم المسار لمعاينة نطاق التغطية المتوقع. في GCP وزّع النقاط في مناطق متباعدة، وعلى ارتفاعات مختلفة متى أمكن. التغطية المعروضة تقديرية وتراعي الحوائط على مستوى المسار.</p>
       <dl class="derived" id="planStats"></dl>
       <ul class="warnings" id="planWarn"></ul>
-      <div class="row"><button class="btn" id="planUndo">تراجع</button><button class="btn" id="planClear">امسح</button></div>
-      <button class="btn primary big" id="toField">روح الموقع</button>
+      <footer class="plan-actions"><div class="row"><button class="btn" id="planUndo">تراجع</button><button class="btn" id="planClear">امسح</button></div>
+      <button class="btn primary big" id="toField">روح الموقع</button></footer>
     </aside>
   </section>
 
@@ -325,10 +325,12 @@
 
   <!-- 9. Report -->
   <section id="s-report" class="screen page center" hidden>
-    <div class="card pad narrow wide">
-      <h2>التقييم</h2>
-      <div class="score"><span id="scoreNum">0</span><small>/100</small></div>
-      <dl class="derived" id="reportStats"></dl>
+    <div class="card pad narrow wide report-card">
+      <header class="report-head"><div><h2>التقييم</h2><p id="reportVerdict" class="report-verdict"></p></div><div class="score"><span id="scoreNum">0</span><small>/100</small></div></header>
+      <div class="report-body">
+        <ol class="score-bars" id="reportStats"></ol>
+        <dl class="report-metrics" id="reportMetrics"></dl>
+      </div>
       <ul class="warnings" id="reportNotes"></ul>
       <div class="row"><button class="btn" data-go="launcher">القائمة الرئيسية</button><button class="btn primary" id="retry">مهمة جديدة</button></div>
     </div>

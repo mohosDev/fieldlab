@@ -251,3 +251,137 @@ html[dir=ltr] .soundbtn { inset-inline-start: auto; inset-inline-end: 16px; }
 .switchrow input[type=checkbox]:checked::after { transform: translateX(24px); }
 html[dir=rtl] .switchrow input[type=checkbox]:checked::after { transform: translateX(-24px); }
 input[type=range] { accent-color: var(--forest-2); }
+
+/* ── Entry, dark: the app opens on ink (inverse logo), then the curtain lifts onto the light canvas.
+   One dark moment at the threshold, light everywhere after it. ── */
+.entry-gate, .entry-gate.boot-gate { background: var(--ink); color: var(--canvas); }
+.entry-gate::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgba(184, 240, 60, .16) 1px, transparent 1.2px); background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 0%, transparent 75%); }
+.entry-gate > div { position: relative; }
+.boot-logo .bl-front { stroke: var(--canvas); }
+.boot-logo .bl-word, .boot-logo .bl-dot, .boot-logo .bl-damma, .boot-logo .bl-latin { fill: var(--canvas); }
+#bootLabel { color: rgba(245, 245, 239, .6); letter-spacing: .02em; }
+#languageGate h1 { color: var(--canvas); font-size: 22px; margin-bottom: 26px; }
+#languageGate .language-options .btn { background: var(--canvas); color: var(--ink); border-color: var(--canvas); box-shadow: 4px 4px 0 var(--lime); }
+#languageGate .language-options .btn:hover { background: var(--lime); border-color: var(--lime); box-shadow: 6px 6px 0 var(--canvas); transform: translate(-2px, -2px); }
+#languageGate .language-options .btn:focus-visible { outline: 3px solid var(--lime); outline-offset: 4px; }
+.boot-gate.leaving { animation: gate-lift .6s cubic-bezier(.76, 0, .24, 1) forwards; }
+.boot-gate.leaving > div { animation: gate-out .3s ease-in forwards; }
+@keyframes gate-lift { to { clip-path: inset(0 0 100% 0); } }
+@keyframes gate-out { to { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) {
+  .boot-gate.leaving { animation: bl-fade .2s reverse forwards; }
+  .boot-gate.leaving > div { animation: none; }
+}
+#languageGate h1 { font-family: var(--sans); font-weight: 600; font-size: 18px; letter-spacing: .01em; color: rgba(245, 245, 239, .85); }
+
+/* ── Launcher: one decision, four quiet ones. Fits a 768px-tall laptop with no scroll. ── */
+.launcher { padding-block: clamp(24px, 5vh, 56px); align-content: center; }
+.launchcol { gap: clamp(18px, 3.2vh, 30px); }
+.bud-logo { width: clamp(190px, min(24vw, 34vh), 330px); margin-bottom: clamp(10px, 2vh, 18px); }
+.launcher .menu { grid-template-columns: 1fr 1fr; gap: 12px; max-width: 420px; }
+.launcher .menu .btn.primary { grid-column: 1 / -1; min-height: 60px; font-size: 18px; }
+.launcher .menu .btn:not(.primary) { min-height: 48px; font-size: 15px; box-shadow: var(--sh-sm); }
+.launcher .menu .btn:not(.primary):hover { box-shadow: var(--sh); }
+
+/* ── Fit to the viewport: setup screens read as one sheet, no scrolling on a 768px laptop ── */
+.page { padding-top: clamp(60px, 9vh, 72px); padding-bottom: clamp(20px, 4vh, 40px); }
+.pagehead { margin-bottom: clamp(14px, 2.4vh, 24px); }
+#s-prep .grid { gap: clamp(14px, 2vh, 20px); }
+#s-prep .card.check { padding: clamp(14px, 2.2vh, 22px); gap: clamp(6px, 1.2vh, 12px); }
+#s-prep .check .prep-image { height: clamp(84px, 14vh, 150px); }
+#s-prep .check .result { margin-top: 0; min-height: 1.2em; }
+#s-prep .grid > .card:not(.check) { padding-block: 14px; }
+#s-prep .grid > .card:not(.check) h3 { margin-bottom: 2px; }
+#s-prep .grid > .card:not(.check) p { margin: 0; }
+#toPlan { margin-top: clamp(14px, 2.4vh, 24px); }
+
+/* ── Plan side panel: content scrolls inside, the actions stay pinned. Denser, calmer. ── */
+.planlayout { grid-template-columns: 1fr 380px; }
+.planside { gap: 10px; padding: 18px 18px 0; scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.planside h2 { margin: 0; }
+#planMethod { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#planMethod button { font-size: 12px; padding: 8px 4px; white-space: nowrap; }
+#planMode { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+.planside .field { margin: 0; }
+.planside > .tip, .gcp-plan-roles p { font-size: 12.5px; line-height: 1.65; color: var(--muted); margin: 0; }
+.gcp-plan-roles { padding: 12px; }
+.gcp-plan-roles h3 { font-size: 15px; margin: 0 0 4px; }
+.planside .derived { grid-template-columns: repeat(4, 1fr); gap: 4px 10px; padding: 10px 12px; margin: 0; }
+.planside .derived dt { font-size: 10.5px; }
+.planside .derived dd { font-size: 13px; }
+.planside .warnings { font-size: 12.5px; gap: 5px; }
+.planside .warnings li { padding: 5px 9px; line-height: 1.55; }
+.plan-actions { position: sticky; bottom: 0; margin: auto -18px 0; padding: 12px 18px 18px; background: var(--paper); border-top: var(--b); display: grid; gap: 10px; }
+.plan-actions .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.plan-actions .btn.big { margin: 0; }
+.planstage { background: #1c2414; }
+
+/* ── The cover belongs to the launcher only. Inner pages sit on a calm survey-grid sheet,
+   so no face ghosting behind the content. ── */
+.page, .processing-page { background-color: var(--canvas);
+  background-image: radial-gradient(rgba(11, 11, 11, .09) 1px, transparent 1.2px); background-size: 24px 24px;
+  backdrop-filter: none; }
+#academyGrid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.hud ~ #globalToast, body:has(#s-field:not([hidden])) #globalToast { top: 112px; }
+
+/* ── Processing: one screen, no page scroll. Viewer fills the height; the side panel scrolls
+   inside and keeps the delivery actions pinned at its foot. ── */
+@media (min-width: 900px) {
+  .processing-page { overflow: hidden; padding: 58px clamp(14px, 3vw, 40px) 18px; }
+  .processing-workspace { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .processing-heading { margin-bottom: 12px; align-items: center; }
+  .processing-heading h2 { font-size: clamp(22px, 2.3vw, 32px); margin: 0; line-height: 1.3; }
+  .processing-project { margin: 2px 0 0; font-size: 13px; }
+  .processing-layout { height: 100%; align-items: stretch; }
+  .processing-visual { display: flex; flex-direction: column; min-height: 0; }
+  .processing-viewport { flex: 1; height: auto; min-height: 0; }
+  .processing-visual-head, .processing-visual-foot { padding: 10px 16px; }
+  .processing-visual-foot { min-height: 0; }
+  .processing-sidebar { overflow-y: auto; align-content: start; padding: 16px 16px 0; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+  .processing-delivery:not([hidden]) { position: sticky; bottom: 0; margin: auto -16px 0; padding: 12px 16px 16px; background: var(--paper); border-top: var(--b); }
+}
+.processing-delivery { grid-template-columns: 1fr 1fr !important; gap: 8px; }
+.processing-delivery #toAssessment { grid-column: 1 / -1; min-height: 48px; }
+.processing-delivery .btn:not(.primary) { font-size: 12.5px; min-height: 38px; padding: 6px 8px; }
+/* finished stages fold into one compact row of four ticks */
+.processing-timeline:not(:has(li:not([data-state=done]))) #processStages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.processing-timeline:not(:has(li:not([data-state=done]))) #processStages li { grid-template-columns: 1fr; min-height: 0; padding: 6px 4px; border: var(--b); background: var(--lime-soft); text-align: center; font-size: 10.5px; line-height: 1.35; }
+.processing-timeline:not(:has(li:not([data-state=done]))) #processStages li small,
+.processing-timeline:not(:has(li:not([data-state=done]))) #processStages .processing-stage-number { display: none; }
+.processing-timeline:not(:has(li:not([data-state=done]))) progress { display: none; }
+.processing-delivery #resurvey { grid-column: 1 / -1; }
+
+/* ── Assessment: a scorecard. Score and verdict up top, each part as a bar, facts apart from mistakes. ── */
+.report-card { width: min(980px, 100%); max-width: none; }
+.report-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; padding-bottom: 14px; border-bottom: var(--b); margin-bottom: 16px; }
+.report-head h2 { margin: 0; }
+.report-verdict { margin: 4px 0 0; font-weight: 600; font-size: 15px; }
+.report-card .score { margin: 0; font-size: clamp(64px, 11vh, 96px); }
+.report-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; margin-bottom: 14px; }
+.score-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.score-bars li { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 13.5px; }
+.score-bars li b { font: 600 13px var(--mono); }
+.score-bars li i { grid-column: 1 / -1; height: 8px; border: 1.5px solid var(--ink); background: var(--paper); position: relative; }
+.score-bars li i::after { content: ''; position: absolute; inset: 0; inset-inline-end: auto; width: calc(var(--r) * 100%); background: var(--ink); transform-origin: right; animation: bar-in .7s var(--ease-out) both; }
+html[dir=ltr] .score-bars li i::after { transform-origin: left; }
+.score-bars li[data-level=full] i::after { background: var(--lime); box-shadow: inset 0 0 0 0 var(--ink); }
+.score-bars li[data-level=low] i::after { background: var(--red); }
+.score-bars li:nth-child(2) i::after { animation-delay: .05s; } .score-bars li:nth-child(3) i::after { animation-delay: .1s; }
+.score-bars li:nth-child(4) i::after { animation-delay: .15s; } .score-bars li:nth-child(5) i::after { animation-delay: .2s; }
+.score-bars li:nth-child(6) i::after { animation-delay: .25s; } .score-bars li:nth-child(7) i::after { animation-delay: .3s; }
+@keyframes bar-in { from { transform: scaleX(0); } }
+.report-metrics { margin: 0; display: grid; gap: 12px; align-content: start; }
+.report-metrics div { border: var(--b); padding: 12px 14px; background: var(--canvas); }
+.report-metrics div:first-child { background: var(--ink); color: var(--canvas); box-shadow: 4px 4px 0 var(--lime); }
+.report-metrics dt { font-size: 12px; opacity: .8; }
+.report-metrics dd { margin: 4px 0 0; font: 600 clamp(22px, 3.4vh, 30px) var(--mono); text-align: start; }
+#reportNotes { margin-bottom: 14px; }
+#reportNotes li.info { background: var(--canvas); }
+@media (max-width: 760px) { .report-body { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .score-bars li i::after { animation: none; } }
+@media (max-width: 760px) {
+  .report-head { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+  .report-card .score { font-size: 64px; }
+}
