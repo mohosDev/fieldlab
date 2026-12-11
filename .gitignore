@@ -10,3 +10,4 @@ Unreal/**/*.xcworkspace/
 Unreal/**/*.xcodeproj/
 Unreal/**/*.sln
 Materials/
+.impeccable/review/

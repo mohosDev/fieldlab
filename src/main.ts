@@ -14,6 +14,7 @@ import { enterPlan, resetTop } from './shell/plan';
 import { enterField, resetWorker } from './field/field';
 import { enterProcessing } from './office/processing-ui';
 import { enterOffice, enterReport } from './office/office';
+import { enterScreen, turnLesson } from './ui/motion';
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 (THREE.BufferGeometry.prototype as any).computeBoundsTree = computeBoundsTree;
@@ -81,7 +82,9 @@ function go(s: Screen) {
   bar.innerHTML = STAGES.map(([, label], i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${i + 1}. ${label}</span>`).join('');
   $('backdrop').hidden = !MENU.includes(s); // static artwork behind menus; the 3D world only shows in the field/office
   sfx.open();
+  const shown = document.getElementById(`s-${s}`);
   ({ newproject: renderNewProject, devices: renderDevices, tech: renderTech, academy: renderAcademy, worlds: renderWorlds, briefing: renderBriefing, prep: renderPrep, plan: () => enterPlan(ctx), field: () => enterField(ctx), transfer: () => enterProcessing(ctx), office: () => enterOffice(ctx), report: () => enterReport(ctx) } as Partial<Record<Screen, () => void>>)[s]?.();
+  if (shown) enterScreen(shown);
 }
 document.addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
@@ -96,7 +99,7 @@ let toastTimer = 0;
 function toast(text: string) {
   let t = document.getElementById('globalToast');
   if (!t) { t = document.createElement('div'); t.id = 'globalToast'; t.className = 'toast'; Object.assign(t.style, { zIndex: '20', position: 'fixed' }); document.body.appendChild(t); }
-  t.textContent = text; t.hidden = false;
+  t.textContent = text; t.hidden = false; t.getAnimations().forEach((a) => { a.currentTime = 0; a.play(); });
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (t!.hidden = true), 2800);
 }
 
@@ -157,10 +160,10 @@ function paintLesson() {
   $<HTMLButtonElement>('lsPrev').disabled = l.i === 0;
   $('lsNext').textContent = l.i === l.slides.length - 1 ? 'خلصت ✓' : 'التالي';
 }
-$('lsPrev').onclick = () => { if (lesson && lesson.i > 0) { lesson.i--; paintLesson(); } };
+$('lsPrev').onclick = () => { if (lesson && lesson.i > 0) { lesson.i--; turnLesson($('s-lesson').querySelector('.lesson')!, false); paintLesson(); } };
 $('lsNext').onclick = () => {
   if (!lesson) return;
-  if (lesson.i < lesson.slides.length - 1) { lesson.i++; paintLesson(); return; }
+  if (lesson.i < lesson.slides.length - 1) { lesson.i++; turnLesson($('s-lesson').querySelector('.lesson')!, true); paintLesson(); return; }
   sfx.success(); lesson.onDone?.(); go(lesson.exit);
 };
 $('lsExit').onclick = () => lesson && go(lesson.exit);

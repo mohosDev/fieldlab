@@ -1,0 +1,186 @@
+/* Hosam Design System v0.3 — identity layer. Loaded last so it wins over the softer GPT-round overrides
+   (rounded cards, hairline borders) in responsive.css / processing.css. The simulated phone and device
+   screens keep their own platform look on purpose: they imitate real hardware, not our brand. */
+
+/* ---------- type ---------- */
+body { font-family: var(--sans); line-height: 1.65; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+h1, h2, h3, .brandblock h1, .base-brief h2, .processing-heading h2 { font-family: var(--sans); font-weight: 700; letter-spacing: 0; text-wrap: balance; }
+h1 { line-height: 1.2; } h2 { line-height: 1.3; font-size: 26px; } h3 { line-height: 1.4; }
+.brandblock h1 { font-size: clamp(40px, 4.4vw, 64px); line-height: 1.2; }
+p, li { text-wrap: pretty; }
+dd, td, .score, .mod .n, .badge, kbd, code, .devscreen dd, .stats dd, .processing-result dd { font-variant-numeric: tabular-nums; }
+.eyebrow { font: 400 12px var(--mono); letter-spacing: .1em; color: var(--muted); }
+html[dir=ltr] body { font-family: var(--sans); }
+
+/* ---------- browser surfaces ---------- */
+::selection { background: var(--lime); color: var(--ink); }
+input, textarea { caret-color: var(--forest-2); }
+* { scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--ink); border: 3px solid var(--canvas); }
+::-webkit-scrollbar-track { background: transparent; }
+:focus-visible { outline: 3px solid var(--forest-2); outline-offset: 2px; }
+a { color: var(--forest); text-underline-offset: 3px; }
+
+/* ---------- core components ---------- */
+.card { background: var(--paper); border: var(--b); border-radius: 0; box-shadow: var(--sh); }
+.btn { border: var(--b); border-radius: 0; box-shadow: var(--sh); line-height: 1.5; font-weight: 700; }
+.btn:hover { transform: none; box-shadow: var(--sh); background: var(--lime-soft); }
+.btn.primary { background: var(--lime); color: var(--ink); border-color: var(--ink); }
+.btn.primary:hover { background: #c6f55e; }
+.btn:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
+.btn:disabled, button.btn:disabled { color: #5c5c55; background: var(--muted-bg); border-color: #8a8a82; box-shadow: none; opacity: 1; }
+.btn.big { min-height: 50px; }
+.menu .btn { min-height: 50px; display: flex; align-items: center; }
+.menu .btn.primary { box-shadow: var(--sh-lg); }
+.linkbtn { font-family: var(--sans); color: var(--muted); }
+.linkbtn:hover { color: var(--ink); }
+
+.field { font-weight: 700; }
+.field input, .field select { border: var(--b); border-radius: 0; background: var(--paper); min-height: 46px; font-family: var(--sans); }
+.field input:focus, .field select:focus { outline: none; box-shadow: var(--sh); background: #fff; }
+.seg button { border: var(--b); border-radius: 0; font-family: var(--sans); font-weight: 500; transition: background-color .14s, box-shadow .14s var(--ease-out); }
+.seg button:hover { background: var(--lime-soft); }
+.seg button.on { background: var(--lime); box-shadow: var(--sh-sm); }
+.chip { border: var(--b); border-radius: 0; font-weight: 500; padding: 3px 10px; transition: background-color .14s; }
+.chip:not(:disabled):hover { background: var(--lime-soft); }
+.chip.on { background: var(--lime); box-shadow: var(--sh-sm); }
+.hintbox { border: var(--b); background: var(--lime-soft); }
+code { border: 1.5px solid var(--ink); }
+.badge, .pill { border-radius: 0; }
+
+/* stage strip */
+.stages { border: var(--b); border-radius: 0; box-shadow: var(--sh); background: var(--paper); }
+.stages span { border-inline-start: 2px solid var(--ink); padding: 7px 14px; font: 700 13px var(--sans); position: relative; }
+.stages span:first-child { border-inline-start: 0; }
+.stages span.done { color: var(--ink); background: var(--lime-soft); }
+.stages span.now { background: var(--lime); }
+
+/* pickers */
+.pick { transition: background-color .16s, box-shadow .16s var(--ease-out), transform .16s var(--ease-out); }
+.pick:not(:disabled):not(.on):hover { background: #fbfdf5; }
+.pick.on { background: var(--lime-soft); box-shadow: var(--sh-lg); transform: translate(-3px, -3px); }
+.pick .art { border: var(--b); border-radius: 0; overflow: hidden; display: block; height: 150px; position: relative; }
+.pick .art img { display: block; margin: auto; height: 100%; max-height: 100%; max-width: 100%; object-fit: contain; }
+.pick .fam { font: 400 12px var(--mono); color: var(--muted); }
+.pick strong { font-size: 20px; }
+#worldGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 480px)); }
+#worldGrid .pick .art { height: 220px; }
+#worldGrid .pick .art img { width: 100%; object-fit: cover; }
+.mod.done { background: var(--lime-soft); }
+
+/* launcher */
+.brandblock { border: var(--b); box-shadow: var(--sh-lg); }
+.mark { background: var(--lime); padding: 0 10px; }
+.host { border: var(--b); }
+.host img { border: var(--b); }
+.soundbtn { box-shadow: var(--sh-sm); }
+
+/* dialogs */
+dialog { border: var(--b); border-radius: 0; box-shadow: var(--sh-lg); color: var(--ink); }
+dialog::backdrop { background: rgba(11, 11, 11, .62); backdrop-filter: blur(3px); }
+.cloud-viewer { border: var(--b) !important; border-radius: 0 !important; box-shadow: var(--sh-lg); }
+
+/* toast: ink slab with a lime shadow, the dark-mode signature */
+#globalToast { top: 62px; }
+.toast { border: 2px solid var(--ink); border-radius: 0; box-shadow: 4px 4px 0 var(--lime); font-family: var(--sans); font-weight: 700; }
+
+/* boot + language gates */
+.entry-gate.boot-gate { background: var(--ink); color: var(--paper); }
+.boot-mark { font: 700 112px/1 var(--sans); }
+.boot-gate h1 { font-family: var(--mono); font-weight: 400; letter-spacing: .3em; font-size: 22px; }
+.boot-progress { height: 8px; border: 2px solid var(--paper); background: transparent; }
+.entry-gate { background: var(--canvas); font-family: var(--sans); }
+
+/* field HUD */
+.hint, .placement, .tag { border: var(--b); border-radius: 0; }
+.hint { box-shadow: var(--sh); font-size: 13px; }
+.operation-guide { background: var(--paper); border: var(--b); box-shadow: var(--sh); font-size: 13px; }
+.operation-guide li { color: var(--muted); padding: 4px 8px; }
+.operation-guide li.done { color: var(--forest-2); }
+.operation-guide li[aria-current] { background: var(--lime); color: var(--ink); }
+.operation-guide p { font-size: 12px; }
+.devkeys { border: var(--b); }
+.gcp-observation { border: var(--b) !important; border-radius: 0 !important; background: var(--paper) !important; color: var(--ink) !important; box-shadow: var(--sh) !important; }
+.field-actions .btn { font-size: 12px; box-shadow: var(--sh-sm); }
+
+/* ---------- processing + base brief: same identity as the rest ---------- */
+.processing-page { background: var(--canvas); color: var(--ink); }
+.processing-kicker { color: var(--muted); font: 400 12px var(--mono); letter-spacing: .08em; }
+.processing-project { color: var(--muted); }
+.processing-visual, .processing-sidebar { border: var(--b); border-radius: 0; box-shadow: var(--sh); }
+.processing-visual-foot { border-top: var(--b); color: var(--muted); }
+.processing-visual-foot span { color: var(--ink); }
+.processing-legend { border-radius: 0; border: 1.5px solid var(--lime); background: rgba(11, 11, 11, .85); color: var(--paper); font-family: var(--plex); }
+.processing-source { border-bottom: var(--b); color: var(--muted); }
+.processing-source strong { color: var(--ink); }
+.processing-sidebar p { color: var(--muted); }
+#processSetup fieldset { border: var(--b); border-radius: 0; }
+#processSetup .check input { accent-color: var(--forest-2); }
+#processOptions { border: var(--b); }
+.processing-page .btn, .base-brief .btn { border: var(--b); border-radius: 0; box-shadow: var(--sh); background: var(--paper); color: var(--ink); min-height: 44px; }
+.processing-page .btn:hover, .base-brief .btn:hover { background: var(--lime-soft); }
+.processing-page .btn.primary, .base-brief .btn.primary { background: var(--lime); border-color: var(--ink); }
+.processing-page .btn.primary:hover, .base-brief .btn.primary:hover { background: #c6f55e; }
+.processing-page .btn:active, .base-brief .btn:active { transform: translate(4px, 4px); box-shadow: none; }
+.processing-page .btn:disabled, .base-brief .btn:disabled { color: #5c5c55; background: var(--muted-bg); border-color: #8a8a82; box-shadow: none; }
+.processing-timeline progress, #processProgress { height: 14px; border: var(--b); border-radius: 0; background: var(--paper); accent-color: var(--lime); }
+.processing-timeline progress::-webkit-progress-bar { background: var(--paper); border-radius: 0; }
+.processing-timeline progress::-webkit-progress-value { background: var(--lime); border-radius: 0; transition: width .3s var(--ease-out); }
+#processStages li { border-top: 2px solid var(--muted-bg); }
+#processStages li small { color: var(--muted); font-size: 12px; }
+#processStages li[data-state=active] { background: var(--lime-soft); color: var(--ink); }
+#processStages li[data-state=done] { color: var(--forest-2); }
+.processing-stage-number { border-radius: 0; border: var(--b); background: var(--paper); color: var(--ink); }
+li[data-state=active] .processing-stage-number { background: var(--lime); color: var(--ink); }
+li[data-state=done] .processing-stage-number { background: var(--ink); color: var(--lime); }
+.processing-result h3 { border: var(--b); border-radius: 0; background: #fff0c2; color: var(--ink); }
+.processing-result[data-status=accepted] h3 { background: var(--lime); color: var(--ink); }
+.processing-result dl div { border-bottom: 1.5px dashed #c9c9bf; }
+.processing-result ul { color: var(--ink); }
+.las-lock { border: var(--b); border-radius: 0; background: #fff0c2; color: var(--ink); font-size: 13px; }
+.gcp-plan-roles { border: var(--b); border-radius: 0; background: var(--paper); }
+.base-brief { border: var(--b); border-radius: 0; box-shadow: var(--sh-lg); color: var(--ink); }
+.base-brief::backdrop { background: rgba(11, 11, 11, .62); }
+.base-brief header p { color: var(--muted); }
+.base-brief-radio div, .base-brief-coordinates { border: var(--b); border-radius: 0; background: var(--canvas); }
+.base-brief-radio dt, .base-brief-coordinates span { color: var(--muted); }
+
+/* ---------- motion ---------- */
+/* Signature: the "stamp". A block lands slightly lifted with a long shadow, then presses into place,
+   the same physical idea as the DS button press. Played once per screen entry by src/ui/motion.ts. */
+@keyframes fl-stamp {
+  from { opacity: 0; transform: translate(-8px, -8px); box-shadow: 14px 14px 0 var(--ink); }
+  45% { opacity: 1; }
+}
+@keyframes fl-drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes fl-fade { from { opacity: 0; } }
+@keyframes fl-led { 50% { opacity: .25; } }
+dialog[open] { animation: fl-stamp .38s var(--ease-out) both; }
+dialog[open]::backdrop { animation: fl-fade .24s ease-out both; }
+.toast:not([hidden]) { animation: fl-drop .3s var(--ease-out) both; }
+.placement:not(:empty) { transition: background-color .18s; }
+.progress > i, .meter i, .tag .bar i { transition: width .25s var(--ease-out); }
+.pwr i { transition: background-color .2s; }
+.pwr.wait i, .camera-led.wait:before { animation: fl-led .9s steps(1) infinite; }
+.stages span { transition: background-color .3s var(--ease-out); }
+.lessonimg img { transition: opacity .25s ease-out; }
+.lesson .lsbody, .lesson #lsTitle { transition: opacity .2s ease-out, transform .28s var(--ease-out); }
+.lesson.turning .lsbody, .lesson.turning #lsTitle { opacity: 0; transform: translateX(var(--turn, 16px)); transition-duration: 0s; }
+.lesson.turning .lessonimg img { opacity: 0; transition-duration: 0s; }
+.dots i { transition: background-color .25s var(--ease-out); }
+.issue-fix { animation: fl-fade .3s ease-out both; }
+.processing-result:not(:empty) { animation: fl-stamp .42s var(--ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open], .processing-result:not(:empty) { animation: fl-fade .2s ease-out both; }
+  .toast:not([hidden]) { animation: fl-fade .2s ease-out both; }
+  .pwr.wait i, .camera-led.wait:before { animation: none; }
+  .pick.on { transform: none; }
+  .lesson.turning .lsbody, .lesson.turning #lsTitle { transform: none; }
+  .btn:active { transform: none; }
+}
+.warnings li { border: var(--b); background: #ffe3e0; font-weight: 500; }
+.warnings li.good { background: var(--lime-soft); }
+.language-options .btn { min-width: 140px; min-height: 52px; font-size: 17px; }
+#languageGate h1 { font-weight: 700; }
