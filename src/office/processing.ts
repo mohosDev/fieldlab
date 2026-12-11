@@ -14,9 +14,13 @@ export interface ProcessingResult {
   rms: number | null;
   surfaceRms: number | null;
   areaTravel?: { name: string; metres: number }[];
-  issues: string[];
+  issues: (string | ProcessingIssue)[];
   accepted: boolean;
 }
+/** setup = fixable by re-running processing with other settings; resurvey = needs a new field capture. */
+export interface ProcessingIssue { text: string; fix: 'setup' | 'resurvey' }
+// Projects saved before issues carried a fix are plain strings.
+export const issueOf = (issue: string | ProcessingIssue): ProcessingIssue => typeof issue === 'string' ? { text: issue, fix: 'resurvey' } : issue;
 export const ACCEPTANCE_M = .01;
 export const controlReference = (point: Mission['plan']['gcps'][number]) => point.reference ?? toCrs(point);
 
@@ -95,13 +99,14 @@ export function calculateMissionPose(mission: Mission) {
 
 export function assessProcessing(mission: Mission, poses: Pose[], options: ProcessingOptions, count: number, surfaceRms: number | null): ProcessingResult {
   const { field, plan, office, world } = mission;
-  const issues: string[] = [];
-  if (!field.imuOk) issues.push('أعد التسجيل بعد إتمام التهيئة والثبات.');
-  if (field.traj.distance < 5) issues.push('غطِّ الموقع بمسار رفع فعلي لا يقل عن 5 م.');
+  const issues: ProcessingIssue[] = [];
+  const need = (text: string, fix: ProcessingIssue['fix'] = 'resurvey') => issues.push({ text, fix });
+  if (!field.imuOk) need('الجهاز لم يكمل Init والثبات قبل التسجيل.');
+  if (field.traj.distance < 5) need(`مسار الرفع ${field.traj.distance.toFixed(1)} م فقط، والمطلوب 5 م على الأقل.`);
   if (!field.loops.some(({ i, j }) => {
     const a = field.traj.truth[i], b = field.traj.truth[j];
     return a && b && field.traj.truth.slice(i, j).some(pose => Math.hypot(pose.x - a.x, pose.z - a.z) >= 5);
-  })) issues.push('ارجع إلى منطقة البداية بعد المرور بالموقع لإغلاق حلقة فعلية.');
+  })) need('المسار لم يرجع لنقطة سبق المرور بها بعد الابتعاد 5 م (لم يتحقق Loop closure).');
   const areaTravel = world.areas.filter(area => area.required).map(area => {
     let traversed = 0;
     for (let index = 1; index < field.traj.truth.length; index++) {
@@ -111,11 +116,11 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
     return { name: area.name, metres: traversed };
   });
   const missing = areaTravel.filter(area => area.metres < 2);
-  if (missing.length) issues.push(`أعد الرفع لتغطية: ${missing.map(area => area.name).join('، ')}.`);
-  if (field.fastSteps > 0) issues.push('حافظ على سرعة المشي أثناء التسجيل.');
-  if (field.envChanges > 0) issues.push('جهّز الأبواب قبل التسجيل وحافظ على ثبات المشهد أثناء الرفع.');
-  if (count < 1000) issues.push('سجّل نقاطًا كافية قبل التسليم.');
-  if (surfaceRms === null || surfaceRms >= ACCEPTANCE_M) issues.push('خطأ السطح يتطلب إعادة رفع أو مراجعة الفلاتر والمسار لتحقيق أقل من 1 سم.');
+  if (missing.length) need(`المسار لم يمر بـ: ${missing.map(area => area.name).join('، ')} (مطلوب 2 م مشي داخل كل منطقة).`);
+  if (field.fastSteps > 0) need('المشي كان أسرع من حد التسجيل في بعض الأجزاء.');
+  if (field.envChanges > 0) need('تم فتح أو إغلاق باب أثناء التسجيل. جهّز الأبواب قبل Start.');
+  if (count < 1000) need(`عدد النقاط بعد الفلترة ${count.toLocaleString('en-US')}، والمطلوب 1,000 على الأقل.`, options.weak || options.moving ? 'setup' : 'resurvey');
+  if (surfaceRms === null || surfaceRms >= ACCEPTANCE_M) need(surfaceRms === null ? 'خطأ السطح لم يُحسب.' : `خطأ السطح ${(surfaceRms * 1000).toFixed(1)} mm، والحد أقل من 10 mm.`, options.moving ? 'resurvey' : 'setup');
 
   let rms: number | null = null;
   if (plan.method === 'GCP') {
@@ -125,8 +130,8 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
       .filter(({ observation }) => office.gcpRole[observation.id] === 'check' && poses[observation.pose]
         && plan.gcps.some(point => point.id === observation.id));
     if (controls.length < 3 || hullCoverage(controls, world.area) < world.hullMin)
-      issues.push('ارصد 3 نقاط Control موزعة حول منطقة العمل، وزِد انتشارها على الخريطة.');
-    if (!checks.length) issues.push('ارصد نقطة Check مستقلة على الأقل.');
+      need(controls.length < 3 ? `نقاط Control المرصودة ${controls.length}، والمطلوب 3 على الأقل.` : 'نقاط Control متجمعة في جزء من الموقع. وزّعها حول منطقة العمل.', observed.size > controls.length + 1 ? 'setup' : 'resurvey');
+    if (!checks.length) need(observed.size > controls.length ? 'لم تُختر نقطة Check من النقاط المرصودة.' : 'لم تُرصد نقطة Check مستقلة.', observed.size > controls.length ? 'setup' : 'resurvey');
     if (checks.length && office.fit) {
       const sum = checks.reduce((total, { observation, index }) => {
         const expected = controlReference(plan.gcps.find(point => point.id === observation.id)!);
@@ -135,8 +140,8 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
       }, 0);
       rms = Math.sqrt(sum / checks.length);
     }
-    if (checks.length && (rms === null || rms >= ACCEPTANCE_M)) issues.push('خطأ Check يتجاوز حد التسليم أو لم يُحسب.');
+    if (checks.length && (rms === null || rms >= ACCEPTANCE_M)) need(rms === null ? 'خطأ Check لم يُحسب.' : `خطأ Check ${(rms * 1000).toFixed(1)} mm، والحد أقل من 10 mm.`);
   }
-  if (plan.method === 'RTK' && (!plan.base || !field.gnssFix.length)) issues.push('فعّل GNSS وتأكد من Fixed في الأجزاء المكشوفة من المسار.');
+  if (plan.method === 'RTK' && (!plan.base || !field.gnssFix.length)) need(!plan.base ? 'لم يُحدد مكان Base في التخطيط.' : 'لا توجد أرصاد GNSS Fixed في التسجيل. شغّل GNSS وانتظر Fixed في مكان مكشوف.');
   return { options, count, rms, surfaceRms, areaTravel, issues, accepted: !issues.length };
 }

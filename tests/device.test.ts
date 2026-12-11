@@ -94,3 +94,41 @@ it('Q15 boots the sensor from MASTER but requires a separate CAMERA press', () =
   expect(d.current!.gcps).toEqual(['G1']);
   expect(d.grabGcp({ id: 'G1', d: .2 }, still)).toBe(false);
 });
+
+describe('Q15 GNSS button and Base APP', () => {
+  const base = { x: 0, y: 0, z: 0, e: 0, n: 0, h: 0 };
+  function rtkQ15() { const d = new SlamDevice(true); d.setMode('RTK'); d.power('master'); run(d, TIMING.masterBoot + .2); return d; }
+
+  it('needs MASTER ready before GNSS, and GNSS before the radio', () => {
+    const d = new SlamDevice(true); d.setMode('RTK');
+    expect(d.power('gnss')).toBe(false);                       // MASTER off
+    d.power('master'); expect(d.power('gnss')).toBe(false);    // still booting
+    run(d, TIMING.masterBoot + .2);
+    expect(d.configureBase(base, '450.125', 'RTCM 3.2')).toBe(false); // receiver off
+    expect(d.power('gnss')).toBe(true); expect(d.config.gnss).toBe(true);
+    expect(d.rtk.corrections).toBe(false);                     // no radio yet
+    expect(d.configureBase(base, '450.250', 'RTCM 3.2')).toBe(false); // wrong frequency
+    expect(d.configureBase(base, '450.125', 'RTCM 3.2')).toBe(true);
+    expect(d.rtk.corrections).toBe(true);
+    run(d, 9); expect(d.rtk.fix).toBe(4);
+  });
+
+  it('drops corrections and Fixed at once when GNSS or MASTER goes off, and re-fixes after power on', () => {
+    const d = rtkQ15(); d.power('gnss'); d.configureBase(base, '450.125', 'RTCM 3.2'); run(d, 9);
+    expect(d.rtk.fix).toBe(4);
+    d.power('gnss'); expect([d.rtk.fix, d.rtk.corrections]).toEqual([0, false]);
+    d.power('gnss'); expect(d.rtk.corrections).toBe(true);     // radio settings stay in the receiver
+    run(d, 9); expect(d.rtk.fix).toBe(4);
+    run(d, 1, { ...still, outdoor: false }); expect(d.rtk.fix).toBe(0); // blocked sky
+    run(d, 3); expect(d.rtk.fix).toBe(4);                      // quick re-fix
+    d.power('master'); expect([d.config.gnss, d.rtk.fix, d.rtk.corrections]).toEqual([false, 0, false]);
+  });
+
+  it('GNSS stays as it is while recording', () => {
+    const d = rtkQ15(); d.power('gnss'); d.configureBase(base, '450.125', 'RTCM 3.2'); run(d, 9);
+    d.power('camera'); d.connectWifi(WIFI.ssid, WIFI.password); d.initSystem(still); run(d, TIMING.init + .2);
+    expect(d.start('rtk', still)).toBe(true);
+    expect(d.power('gnss')).toBe(false); expect(d.config.gnss).toBe(true);
+    expect(d.configureBase(base, '451.500', 'CMR+')).toBe(false); expect(d.rtk.corrections).toBe(true);
+  });
+});

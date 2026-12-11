@@ -49,13 +49,17 @@ export class SlamDevice {
   get busy() { return ['initializing', 'starting', 'capturing', 'grabbing', 'checking', 'copying'].includes(this.state); }
   get sensorReady() { return this.sensor && this.clock - this.sensorAt >= TIMING.sensorWarm; }
 
-  power(which: 'master' | 'sensor' | 'camera') {
+  /** Receiver power (config.gnss) is separate from corrections, so the button can come before the radio setup. */
+  private dropRtk() { this.rtk = { fix: 0, sats: 0, hdop: 99, corrections: false, held: 0, everFixed: false }; }
+
+  power(which: 'master' | 'sensor' | 'camera' | 'gnss') {
+    if (which === 'gnss') return this.setGnss(!this.config.gnss);
     if (this.integratedPower && which === 'sensor') return this.no('حساسات Q15 تعمل من MASTER، والكاميرا لها مفتاح CAMERA مستقل.');
     if (this.busy) return this.no('وقّف المشروع واستنى خلاص العملية قبل ما تطفي أي حاجة.');
     if (which === 'master') {
       if (this.master) {
         if (!this.integratedPower && (this.sensor || this.camera)) return this.no('الإطفاء بالعكس: CAMERA ثم SENSOR ثم MASTER.');
-        this.master = false; if (this.integratedPower) { this.sensor = false; this.camera = false; } this.wifi = false; this.initialized = false; this.state = 'off'; this.hint = 'الجهاز مطفي.';
+        this.master = false; if (this.integratedPower) { this.sensor = false; this.camera = false; } this.config.gnss = false; this.dropRtk(); this.wifi = false; this.initialized = false; this.state = 'off'; this.hint = 'الجهاز مطفي.';
       } else { this.master = true; this.masterAt = this.clock; this.state = 'booting'; this.hint = this.integratedPower ? 'جارٍ تشغيل Q15…' : `MASTER اشتغل. استنى ${TIMING.masterBoot} ثواني وبعدين SENSOR.`; }
     } else if (which === 'sensor') {
       if (this.sensor) { if (this.camera) return this.no('اطفي CAMERA قبل SENSOR.'); this.sensor = false; this.state = 'booting'; this.initialized = false; }
@@ -91,7 +95,9 @@ export class SlamDevice {
   setCamera(on: boolean) { if (this.busy) return this.no('الإعدادات مقفولة أثناء المشروع.'); this.config.camera = on; this.initialized = false; return true; }
 
   configureBase(base: TrainingBase | undefined, frequency: string, protocol: string) {
-    if (this.busy || this.config.mode !== 'RTK') return false;
+    if (this.config.mode !== 'RTK') return false;
+    if (!this.config.gnss) return this.no('شغّل GNSS على الجهاز قبل ضبط الراديو.');
+    if (this.busy) return this.no('إعدادات الراديو مقفولة أثناء التسجيل.');
     this.baseRadioReady = !!base && frequency === BASE_RADIO.frequency && protocol === BASE_RADIO.protocol;
     this.rtk.corrections = this.config.gnss && this.baseRadioReady;
     this.rtk.held = 0;
@@ -101,12 +107,14 @@ export class SlamDevice {
   }
 
   setGnss(on: boolean) {
-    if (this.config.mode !== 'RTK' || this.busy) return false;
-    if (on && (!this.wifi || !this.baseRadioReady)) return this.no('اضبط تردد وبروتوكول المحطة من Base APP أولًا.');
+    if (this.config.mode !== 'RTK') return this.no('GNSS مستخدم في مهام RTK بس.');
+    if (this.busy) return this.no('مينفعش تغيّر GNSS أثناء التسجيل.');
+    if (on && !this.sensorReady) return this.no('شغّل MASTER واستنى الجاهزية قبل GNSS.');
     this.config.gnss = on;
-    this.rtk.corrections = on;
-    this.rtk.held = 0;
-    this.rtk.fix = 0;
+    this.dropRtk();
+    this.rtk.corrections = on && this.baseRadioReady;
+    this.say(`GNSS ${on ? 'ON' : 'OFF'}`);
+    this.hint = on ? (this.baseRadioReady ? 'استنى Fixed في مكان مكشوف.' : 'افتح Base APP واضبط التردد والبروتوكول.') : 'GNSS مطفي.';
     return true;
   }
 
@@ -185,7 +193,7 @@ export class SlamDevice {
         this.rtk.held += dt; const fixed = this.rtk.held >= (this.rtk.everFixed ? 2 : 8);
         this.rtk = { ...this.rtk, fix: fixed ? 4 : 5, sats: 24, hdop: fixed ? 0.9 : 1.4, everFixed: this.rtk.everFixed || fixed };
       }
-    } else this.rtk = { fix: 0, sats: 0, hdop: 99, corrections: this.rtk.corrections, held: 0, everFixed: false };
+    } else this.dropRtk();
 
     const timed = this.state === 'initializing' || this.state === 'starting' || this.state === 'grabbing';
     if (timed && (!env.still || !env.placed)) {

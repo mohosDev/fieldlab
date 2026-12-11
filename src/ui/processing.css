@@ -84,3 +84,7 @@ li[data-state=active] .processing-stage-number { color: #233d13; background: #c9
 .phone .base-phone-feedback[data-state=mismatch] { color: #912f32; }
 @media (max-width: 850px) { .processing-layout { grid-template-columns: minmax(0,1fr); } .processing-viewport { height: clamp(245px, 39vh, 400px); } }
 @media (max-width: 470px) { .processing-heading { align-items: start; } .processing-heading .btn { padding: 6px 8px; white-space: nowrap; } .processing-sidebar, .processing-visual-head, .processing-visual-foot { padding: 12px; } }
+.processing-delivery #processOpenPreview, .processing-delivery #transferLas, .las-lock { grid-column: 1 / -1; }
+.las-lock { margin: -2px 0 2px; padding: 8px 10px; border-radius: 8px; background: #fbf0df; color: #664524; font-size: 12.5px; line-height: 1.55; }
+.processing-result li { margin-bottom: 6px; }
+.processing-result .issue-fix { display: block; margin-top: 4px; min-height: 30px; padding: 4px 10px; font-size: 12px; }

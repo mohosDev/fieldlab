@@ -272,7 +272,7 @@ export function enterField(ctx: Ctx) {
   // panel wiring
   $('dpPlace').onclick = togglePlace;
   $('dpClose').onclick = () => togglePanel(false);
-  $('devPanel').querySelectorAll<HTMLButtonElement>('[data-pwr]').forEach((b) => (b.onclick = () => { if (dev.power(b.dataset.pwr as 'master' | 'camera')) { if (b.dataset.pwr === 'sensor' && dev.sensor) sfx.spinUp(); } paintPanel(); }));
+  $('devPanel').querySelectorAll<HTMLButtonElement>('[data-pwr]').forEach((b) => (b.onclick = () => { if (dev.power(b.dataset.pwr as 'master' | 'camera' | 'gnss')) { if (b.dataset.pwr === 'sensor' && dev.sensor) sfx.spinUp(); } paintPanel(); }));
   setText('phManual', `كلمة مرور التدريب: ${WIFI.password}`);
   let pickNet = '';
   let phoneView: 'home' | 'wifi' | 'browser' | 'base' = 'home';
@@ -280,6 +280,7 @@ export function enterField(ctx: Ctx) {
   $('phProjects').dataset.signature = '-';
   $('phoneMessage').hidden = true;
   $('phoneBaseApp').hidden = m.plan.method !== 'RTK';
+  $('gnssPower').hidden = $('gnssLed').hidden = $('phGnssRow').hidden = m.plan.method !== 'RTK';
   $('phoneBaseApp').onclick = () => { phoneView = 'base'; paintPanel(); };
   const baseBrief = $<HTMLDialogElement>('baseBrief');
   const isRtk = m.plan.method === 'RTK' && !!m.plan.base;
@@ -304,7 +305,7 @@ export function enterField(ctx: Ctx) {
   $<HTMLFormElement>('baseRadioForm').onsubmit = event => {
     event.preventDefault();
     const matched = dev.configureBase(m.plan.base, $<HTMLSelectElement>('baseFrequency').value, $<HTMLSelectElement>('baseProtocol').value);
-    setText('baseFeedback', matched ? 'تم ربط إعدادات BASE-01. افتح Safari ← System ← Config وفعّل GNSS.' : 'لم تُطبق الإعدادات. طابق التردد والبروتوكول مع موجز الفريق، وتأكد أن الجهاز لا يسجّل.');
+    setText('baseFeedback', matched ? 'تم ربط BASE-01. التصحيحات واصلة: انتظر Fixed في مكان مكشوف.' : !dev.config.gnss ? 'شغّل GNSS على الجهاز أولًا.' : dev.busy ? 'إعدادات الراديو مقفولة أثناء التسجيل.' : 'التردد أو البروتوكول لا يطابق موجز الفريق، فالمستقبل لا يستقبل تصحيحات BASE-01.');
     $('baseFeedback').dataset.state = matched ? 'connected' : 'mismatch';
     paintPanel();
   };
@@ -393,7 +394,8 @@ export function enterField(ctx: Ctx) {
   }
   function paintPanel() {
     $('devPanel').querySelectorAll<HTMLButtonElement>('[data-pwr]').forEach((b) => {
-      const k = b.dataset.pwr as 'master' | 'camera' | 'sensor' | 'camera';
+      if (b.dataset.pwr === 'gnss') { b.classList.toggle('on', dev.config.gnss); b.classList.remove('wait'); return; }
+      const k = b.dataset.pwr as 'master' | 'camera' | 'sensor';
       b.classList.toggle('on', dev[k] && !(k === 'sensor' && !dev.sensorReady) && !(k === 'master' && dev.state === 'booting'));
       b.classList.toggle('wait', dev[k] && ((k === 'sensor' && !dev.sensorReady) || (k === 'master' && dev.state === 'booting')));
     });
@@ -403,6 +405,12 @@ export function enterField(ctx: Ctx) {
     setText('phWifi', dev.wifi ? 'Wi-Fi ✓' : 'Wi-Fi ✕');
     setText('cameraLed', dev.camera ? 'Camera ON' : 'Camera OFF');
     $('cameraLed').classList.toggle('on', dev.camera);
+    const rtkText = !dev.config.gnss ? 'GNSS OFF' : !dev.rtk.corrections ? 'GNSS ON · No corrections' : dev.rtk.fix === 4 ? 'GNSS · Fixed' : dev.rtk.fix === 5 ? 'GNSS · Float' : 'GNSS · No sky';
+    setText('gnssLed', rtkText);
+    $('gnssLed').classList.toggle('on', dev.config.gnss && dev.rtk.fix === 4);
+    $('gnssLed').classList.toggle('wait', dev.config.gnss && dev.rtk.fix !== 4);
+    for (const id of ['baseFrequency', 'baseProtocol', 'baseApply']) $<HTMLInputElement>(id).disabled = !dev.config.gnss || dev.busy;
+    $('baseGnssOff').hidden = dev.config.gnss;
     const visible = dev.sensorReady ? NETS : NETS.slice(1);
     document.querySelector<HTMLElement>('#devPanel .phone')!.dataset.view = phoneView === 'browser' && browserConnected && dev.wifi ? 'device' : phoneView;
     $('phoneHomeScreen').hidden = phoneView !== 'home';

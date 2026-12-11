@@ -248,3 +248,4 @@ code { font: 13px var(--mono); background: var(--paper); border: 1.5px solid var
 .phone[data-view=device]{background:#202426!important}.phone-world-layer{z-index:6}.physical-phone{backface-visibility:visible!important}
 .field-full-view #stages,.field-full-view .devscreen,.field-full-view .operation-guide,.field-full-view #fieldHint{display:none!important}.field-full-view .field-actions{top:12px}.field-actions{flex-wrap:wrap;max-width:calc(100vw - 24px)}.field-actions .btn{font-size:11px;padding:8px 12px}.phone-world-layer{pointer-events:none}.phone-world-layer .physical-phone{pointer-events:auto}
 .camera-led{align-self:center;font:12px 'IBM Plex Sans',sans-serif;color:#777;display:inline-flex;align-items:center;gap:7px}.camera-led:before{content:'';width:7px;height:7px;border-radius:50%;background:#929797}.camera-led.on:before{background:#58bf57}.camera-led.on{color:#23652e}
+.camera-led.wait:before{background:#e0a526}.camera-led.wait{color:#7a5410}

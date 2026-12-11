@@ -3,7 +3,7 @@ import { bestPoses, newMission } from '../app/mission';
 import { saveProject } from '../app/projects';
 import { download, downloadMissionLas } from './delivery';
 import { openCloudViewer } from './cloud-viewer';
-import { assessProcessing, calculateMissionPose, controlReference, generateMissionCloud, type ProcessingOptions } from './processing';
+import { assessProcessing, issueOf, calculateMissionPose, controlReference, generateMissionCloud, type ProcessingOptions } from './processing';
 import { drawProcessingPreview, previewReturns } from './processing-preview';
 
 const STEP_MS = 30_000;
@@ -132,9 +132,19 @@ export function enterProcessing(ctx: Ctx) {
     result.append(heading, metrics);
     if (report.issues.length) {
       const list = document.createElement('ul');
-      report.issues.forEach(issue => { const li = document.createElement('li'); li.textContent = issue; list.append(li); });
+      report.issues.map(issueOf).forEach(issue => {
+        const li = document.createElement('li'), fix = document.createElement('button');
+        li.textContent = issue.text;
+        fix.className = 'btn issue-fix';
+        fix.textContent = issue.fix === 'setup' ? 'عدّل إعداد المعالجة' : 'أعد الرفع بنفس الخطة';
+        fix.onclick = () => $(issue.fix === 'setup' ? 'processReconfigure' : 'resurvey').click();
+        li.append(fix); list.append(li);
+      });
       result.append(list);
     }
+    const lock = $('lasLock'), first = report.issues[0] && issueOf(report.issues[0]);
+    lock.hidden = report.accepted;
+    lock.textContent = first ? `LAS مقفول: ${first.text}${report.issues.length > 1 ? ` (+${report.issues.length - 1} أسباب أخرى بالأعلى)` : ''}` : '';
   }
 
   async function runStage(index: number, task: () => void, duration = STEP_MS) {

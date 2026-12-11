@@ -176,7 +176,7 @@
       <div class="card pad devkeys">
         <div class="row"><h3>الجهاز</h3><button id="dpClose" class="btn">إغلاق اللوحة</button></div>
         <div class="keys">
-          <button class="btn pwr" data-pwr="master"><i></i>MASTER</button><button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button><span id="cameraLed" class="camera-led">Camera OFF</span>
+          <button class="btn pwr" data-pwr="master"><i></i>MASTER</button><button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button><button class="btn pwr" data-pwr="gnss" id="gnssPower" hidden><i></i>GNSS</button><span id="cameraLed" class="camera-led">Camera OFF</span><span id="gnssLed" class="camera-led" hidden>GNSS OFF</span>
         </div>
         <button class="btn" id="dpPlace">حط الجهاز على الأرض <kbd>F</kbd></button>
         <p class="tip" id="dpHint"></p>
@@ -198,7 +198,7 @@
         <section id="phBase" class="phbody base-phone" hidden>
           <h3>Base APP</h3><p class="base-phone-label">الراديو · BASE-01</p><p id="baseCoordinates" dir="ltr"></p><p id="baseTeamRadio" dir="ltr"></p><button class="btn" id="phoneBaseBrief" type="button">موجز فريق المساحة</button>
           <form id="baseRadioForm"><label class="field">Frequency (MHz)<select id="baseFrequency"><option value="">—</option><option>450.125</option><option>450.250</option><option>451.500</option></select></label>
-          <label class="field">Protocol<select id="baseProtocol"><option value="">—</option><option>RTCM 3.2</option><option>RTCM 2.3</option><option>CMR+</option></select></label><button class="btn primary">تطبيق الإعدادات</button></form><p id="baseFeedback" class="base-phone-feedback" role="status"></p>
+          <label class="field">Protocol<select id="baseProtocol"><option value="">—</option><option>RTCM 3.2</option><option>RTCM 2.3</option><option>CMR+</option></select></label><button class="btn primary" id="baseApply">تطبيق الإعدادات</button></form><p id="baseGnssOff" class="base-phone-feedback" data-state="mismatch" hidden>شغّل GNSS على الجهاز أولًا. التوجيهات متاحة للقراءة.</p><p id="baseFeedback" class="base-phone-feedback" role="status"></p>
         </section>
         <div id="phApp" class="device-capture-app" hidden>
           <nav class="cap-tabs" id="phTabs" dir="ltr"><button data-t="status" class="selected"><span>⚙</span>System</button><button data-t="project"><span>Ⓟ</span>Project</button><button data-t="data"><span>▤</span>Data</button><button data-t="log"><span>ℹ</span>Log</button></nav>
@@ -207,7 +207,7 @@
           <div id="phReadings" class="cap-readings" dir="ltr"></div>
           <div class="cap-body">
           <section data-tab="status"><div class="system-actions"><button id="phInit">Init System</button><button id="phConfigShow">Config</button></div><p class="tip">ضع الجهاز على الأرض، وثبّته قبل التهيئة.</p></section>
-          <div data-tab="config" class="reference-overlay config-overlay" hidden><div class="reference-dialog"><h3>System Config</h3><div class="config-camera-row"><label for="phCameraInterval">Camera</label><select id="phCameraInterval"><option value="0.5">0.5 S</option><option value="1">1 S</option><option value="2">2 S</option></select><input id="phCameraEnabled" type="checkbox" checked aria-label="Camera enabled"></div><label class="config-switch-row"><span>GNSS</span><input id="phGnss" type="checkbox" aria-label="GNSS"></label><div class="reference-dialog-buttons"><button id="phConfigOk">OK</button></div></div></div>
+          <div data-tab="config" class="reference-overlay config-overlay" hidden><div class="reference-dialog"><h3>System Config</h3><div class="config-camera-row"><label for="phCameraInterval">Camera</label><select id="phCameraInterval"><option value="0.5">0.5 S</option><option value="1">1 S</option><option value="2">2 S</option></select><input id="phCameraEnabled" type="checkbox" checked aria-label="Camera enabled"></div><label class="config-switch-row" id="phGnssRow"><span>GNSS</span><input id="phGnss" type="checkbox" aria-label="GNSS"></label><div class="reference-dialog-buttons"><button id="phConfigOk">OK</button></div></div></div>
           <section data-tab="project" hidden><label class="project-name-label"><span>Project Name</span><input id="phName" dir="ltr"></label><label class="reference-realtime"><span>Realtime</span><input id="phRealtime" type="checkbox" checked></label><button id="phGrab" class="reference-grab">Grab GCP</button><div class="reference-start-stop"><button id="phStart">Start</button><button id="phStop">Stop</button></div></section>
           <section data-tab="data" hidden><div class="reference-data-toolbar"><span>Project</span><b id="phProjectStorage">0 / 0.0G</b><button id="phRefresh">Refresh</button><button id="phDataViewer">View</button></div><ul class="projlist reference-project-list" id="phProjects"></ul><label class="field">USB<select id="phUsb"><option value="">اختر الفلاشة</option></select></label>
             <div class="row"><button id="phCopy">Copy</button><button id="phEject">Eject</button></div>
@@ -236,7 +236,6 @@
         <main class="processing-visual">
           <div class="processing-visual-head">
             <div><p class="processing-kicker" id="processVisualLabel">معاينة التسجيل</p><h3 id="processStageTitle">مسار الرفع</h3></div>
-            <button id="processOpenPreview" class="btn" hidden>عرض ثلاثي الأبعاد</button>
           </div>
           <div class="processing-viewport">
             <canvas id="processCanvas" role="img" aria-label="معاينة مسار الرفع ونقاط المسح"></canvas>
@@ -269,7 +268,9 @@
           </section>
           <div id="processResult" class="processing-result" aria-live="polite"></div>
           <div id="processDelivery" class="processing-delivery" hidden>
+            <button id="processOpenPreview" class="btn primary">فتح عارض سحابة النقاط</button>
             <button id="transferLas" class="btn primary">تنزيل LAS</button>
+            <p id="lasLock" class="las-lock" role="status" hidden></p>
             <button id="missionReportPdf" class="btn">تنزيل تقرير PDF</button>
             <button id="processReconfigure" class="btn">إعادة ضبط المعالجة</button>
             <button id="resurvey" class="btn">إعادة الرفع</button>
@@ -358,7 +359,7 @@
   <header><p>موجز المهمة · RTK</p><h2 id="baseBriefTitle">رسالة فريق المساحة</h2><p id="baseBriefMessage">المحطة المرجعية جاهزة. اضبط المستقبل على نفس التردد والبروتوكول قبل بدء الرفع.</p></header>
   <dl class="base-brief-radio"><div><dt>المحطة المرجعية</dt><dd dir="ltr">BASE-01</dd></div><div><dt>التردد</dt><dd id="baseBriefFrequency" dir="ltr"></dd></div><div><dt>البروتوكول</dt><dd id="baseBriefProtocol" dir="ltr"></dd></div></dl>
   <div class="base-brief-coordinates"><span>إحداثيات المحطة بالمتر</span><b id="baseBriefCoordinates" dir="ltr"></b></div>
-  <ol><li>شغّل MASTER وانتظر الجاهزية.</li><li>افتح Base APP واضبط التردد والبروتوكول.</li><li>من واجهة الجهاز، فعّل GNSS في System → Config وانتظر Fixed في مكان مكشوف.</li></ol>
+  <ol><li>شغّل MASTER وانتظر الجاهزية.</li><li>اضغط زر GNSS على الجهاز.</li><li>افتح Base APP واضبط التردد والبروتوكول.</li><li>انتظر Fixed في مكان مكشوف قبل Init وStart.</li></ol>
   <div class="base-brief-actions"><button id="closeBaseBrief" class="btn">إغلاق</button><button id="fromBriefToBase" class="btn primary">افتح Base APP</button></div>
 </dialog>
 
