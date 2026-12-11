@@ -77,6 +77,7 @@ let current: Screen = 'launcher';
 function go(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach((el) => (el.hidden = el.id !== `s-${s}`));
   current = s; ctx.frame = null;
+  document.querySelectorAll<HTMLDialogElement>('#suggestDialog[open]').forEach((d) => d.close()); // a screen change never leaves the plan popup over another screen
   const idx = STAGES.findIndex(([k]) => k === (s === 'transfer' ? 'office' : s));
   const bar = $('stages'); bar.hidden = idx < 0;
   bar.innerHTML = STAGES.map(([, label], i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${i + 1}. ${label}</span>`).join('');

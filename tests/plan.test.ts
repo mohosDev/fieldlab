@@ -13,3 +13,15 @@ it('accepts a closed loop through the building with spread GCPs', () => {
   const r = analysePlan(route, gcps, 1440);
   expect(r.warnings.every((w) => w.ok)).toBe(true);
 });
+
+import { SUGGESTED } from '../src/shell/suggested-plans';
+import { WORLDS_BY_DEVICE } from '../src/devices/catalog';
+it('every suggested plan passes its own planning checks', () => {
+  for (const world of WORLDS_BY_DEVICE.slam.filter(w => w.available)) {
+    const s = SUGGESTED[world.id];
+    expect(s, world.id).toBeDefined();
+    expect(s.route[0], world.id).toEqual(world.gate);
+    const r = analysePlan(s.route, s.gcps.map((p, i) => ({ id: `GCP${i + 1}`, ...p })), world.area, 'GCP', 'handheld', world.areas, world.hullMin);
+    expect(r.warnings.filter(w => !w.ok).map(w => w.text), world.id).toEqual([]);
+  }
+});

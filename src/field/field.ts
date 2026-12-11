@@ -111,7 +111,8 @@ export function enterField(ctx: Ctx) {
     keys.add(e.code);
     if (e.code === 'Escape') { pause(); return; }
     if (paused) return;
-    if (e.code === 'Tab') { e.preventDefault(); togglePanel(); }
+    if (e.code === 'Tab') { e.preventDefault(); togglePart('keys'); }
+    if (e.code === 'KeyM' && !e.repeat) togglePart('phone');
     if (e.code === 'KeyV' && !e.repeat) $('togglePoints').click();
     if (e.code === 'KeyF' && !e.repeat) togglePlace();
     if (e.code === 'KeyE') toggleDoor();
@@ -127,7 +128,6 @@ export function enterField(ctx: Ctx) {
   const dev = f.device = new SlamDevice(true);
   $('dvGcp').parentElement!.hidden = m.plan.method !== 'GCP';
   dev.setMode(m.plan.method); dev.log.length = 0;
-  $('devPanel').hidden = false;
   const rig = firstPersonRig(camera, scene, () => ctx.toast('تعذّر تحميل موديل Q15'));
   let paused = false;
   const deferredSweeps: MessageEvent[] = [];
@@ -137,7 +137,8 @@ export function enterField(ctx: Ctx) {
     if (!pauseDialog.open) pauseDialog.showModal();
   }
   $('pauseMission').onclick = pause; $('exitMission').onclick = pause;
-  $('fieldPhone').onclick = () => togglePanel();
+  $('fieldPhone').onclick = () => togglePart('phone');
+  $('fieldDevice').onclick = () => togglePart('keys');
   $('fullView').onclick = async () => {
     const full = document.body.classList.toggle('field-full-view');
     setText('fullView', full ? 'إظهار الواجهة' : 'Full view');
@@ -161,7 +162,8 @@ export function enterField(ctx: Ctx) {
   let observation: Gcp | null = null, observationYaw = 0;
   let placed = false, still = true, recording = false, usbSaving = false;
   let auto: { x: number; z: number }[] | null = null;
-  let clock = 0, sweepAcc = 0, seq = 0, lastLoopT = -99, degeneracy = 1, lastDegWarn = -99;
+  let lastLoopAt: { x: number; z: number } | null = null;
+  let clock = 0, sweepAcc = 0, seq = 0, lastLoopT = -99, degeneracy = 1, lastDegWarn = -99, lastTurnWarn = -99;
   const pending = new Map<number, number>(); // seq → pose index
   const ray = new THREE.Ray(), up = new THREE.Vector3(0, 1, 0);
   const env = (): Env => {
@@ -265,15 +267,24 @@ export function enterField(ctx: Ctx) {
     setText('dpPlace', placed ? 'احمل الجهاز من الأرض (F)' : 'ضع الجهاز على الأرض (F)');
     paintPanel(); sfx.click();
   }
-  function togglePanel(open = $('devPanel').hidden) {
-    $('devPanel').hidden = !open;
-    if (open) controls!.unlock();
+  // The device keys and the phone are two separate panels: each can be shown alone (Hosam, 2026-12-12).
+  const shown = { keys: false, phone: false };
+  function applyPanels() {
+    const panel = $('devPanel');
+    panel.classList.toggle('no-keys', !shown.keys); panel.classList.toggle('no-phone', !shown.phone);
+    panel.hidden = !shown.keys && !shown.phone;
+    $('fieldDevice').setAttribute('aria-pressed', String(shown.keys)); $('fieldPhone').setAttribute('aria-pressed', String(shown.phone));
+    if (!panel.hidden) controls!.unlock();
     paintPanel();
   }
+  function togglePart(part: 'keys' | 'phone', open = !shown[part]) { shown[part] = open; applyPanels(); }
+  /** Opens or closes both parts together (procedure steps that need the phone and the keys). */
+  function togglePanel(open: boolean = $('devPanel').hidden === true) { shown.keys = shown.phone = open; applyPanels(); }
 
   // panel wiring
+  shown.keys = shown.phone = true; $('devPanel').classList.remove('no-keys', 'no-phone'); $('devPanel').hidden = false; $('fieldDevice').setAttribute('aria-pressed', 'true'); $('fieldPhone').setAttribute('aria-pressed', 'true');
   $('dpPlace').onclick = togglePlace;
-  $('dpClose').onclick = () => togglePanel(false);
+  $('dpClose').onclick = () => togglePart('keys', false);
   $('devPanel').querySelectorAll<HTMLButtonElement>('[data-pwr]').forEach((b) => (b.onclick = () => { if (dev.power(b.dataset.pwr as 'master' | 'camera' | 'gnss')) { if (b.dataset.pwr === 'sensor' && dev.sensor) sfx.spinUp(); } paintPanel(); }));
   setText('phManual', `كلمة مرور التدريب: ${WIFI.password}`);
   let pickNet = '';
@@ -449,7 +460,10 @@ export function enterField(ctx: Ctx) {
       $('phProjects').dataset.signature = projectSignature;
       $('phProjects').replaceChildren(...dev.projects.map(project => {
         const row = document.createElement('li'), title = document.createElement('span'), check = document.createElement('button');
-        title.textContent = `${project.name} · ${fmtTime(project.seconds)} · ${project.gcps.length} GCP`;
+        const name = document.createElement('b'), meta = document.createElement('small');
+        name.textContent = project.name;
+        meta.textContent = `${fmtTime(project.seconds)} · ${(project.sizeMB / 1024).toFixed(2)} GB · ${project.gcps.length} GCP${project.copied ? ' · Copied' : ''}`;
+        title.append(name, meta);
         check.className = 'btn'; check.textContent = 'Check';
         check.onclick = () => { setText('phoneMessageTitle', 'Data check'); setText('phoneMessageText', `${project.name} · ${(project.sizeMB / 1024).toFixed(2)} GB · Data check successfully!`); $('phoneMessage').hidden = false; rig.syncPhone(); };
         const select = document.createElement('input');
@@ -470,7 +484,7 @@ export function enterField(ctx: Ctx) {
     $<HTMLButtonElement>('phStop').disabled = dev.state !== 'capturing' || !!observation;
     $<HTMLButtonElement>('phGrab').disabled = dev.state !== 'capturing' || !observation || !placement.grounded || !still;
     $('gcpObservation').hidden = !observation;
-    setText('gcpObservationText', observation ? `${observation.id}${observation.id === m.plan.checkPointId ? ' · نقطة تحقق' : ' · نقطة ربط'} · ${dev.state === 'grabbing' ? 'جارٍ تأكيد الرصد…' : !placed ? 'جارٍ رفع الجهاز…' : placement.grounded ? 'الجهاز على النقطة · اضغط Grab GCP في Project' : 'جارٍ إنزال الجهاز على النقطة…'}` : '');
+    setText('gcpObservationText', observation ? `${observation.id} · نقطة ربط · ${dev.state === 'grabbing' ? 'جارٍ تأكيد الرصد…' : !placed ? 'جارٍ رفع الجهاز…' : placement.grounded ? 'الجهاز على النقطة · اضغط Grab GCP في Project' : 'جارٍ إنزال الجهاز على النقطة…'}` : '');
     $<HTMLButtonElement>('gcpCancel').disabled = placement.moving || dev.state === 'grabbing' || !placed;
     $<HTMLInputElement>('phName').readOnly = true;
     const steps = [
@@ -499,7 +513,7 @@ export function enterField(ctx: Ctx) {
     rig.syncPhone();
   }
 
-  ctx.toast('Tab: الجهاز والموبايل. ابدأ بتشغيل MASTER');
+  ctx.toast('Tab: لوحة الجهاز · M: الموبايل. ابدأ بتشغيل MASTER');
   if (isRtk) openBaseBrief();
   setText('dvName', m.device.name);
   const dvState = $('dvState');
@@ -528,7 +542,6 @@ export function enterField(ctx: Ctx) {
       attribute.needsUpdate = true;
     }
     cgeo.setDrawRange(0, Math.min(cap, f.cloud.count));
-    if (f.cloud.full) ctx.toast('الذاكرة المؤقتة للمحاكي اتملت: أنهي الرفع');
   };
 
   function finish() {
@@ -628,10 +641,17 @@ export function enterField(ctx: Ctx) {
         const h = dev.state === 'grabbing' ? .15 : THREE.MathUtils.lerp(pole, .25, placement.amount);
         f.traj.push({ t: clock, x: observation ? THREE.MathUtils.lerp(camera.position.x, observation.x, placement.amount) : camera.position.x, y: gy + h, z: observation ? THREE.MathUtils.lerp(camera.position.z, observation.z, placement.amount) : camera.position.z, yaw }, degeneracy);
         if (!observation && prev && Math.hypot(camera.position.x - prev.x, camera.position.z - prev.z) / (clock - prev.t) > 1.5) f.fastSteps++;
+        // sharp turns smear the scan matching: warn when the heading swings faster than ~170°/s while recording
+        if (prev && clock > prev.t) {
+          const turn = Math.abs(Math.atan2(Math.sin(yaw - prev.yaw), Math.cos(yaw - prev.yaw))) / (clock - prev.t);
+          if (turn > 3) { f.fastTurns = (f.fastTurns ?? 0) + 1; if (clock - lastTurnWarn > 8) { lastTurnWarn = clock; sfx.warn(); ctx.toast('⚠ لفّيت بسرعة: الالتفاف المفاجئ بيأثر على الدقة. لف بالراحة.'); } }
+        }
         const j = f.traj.truth.length - 1;
-        if (clock - lastLoopT > 5) {
+        // one closure per revisit: after a closure the operator has to walk ≥ 5 m away before the next one counts
+        const here = f.traj.truth[j], awayFromLast = !lastLoopAt || Math.hypot(here.x - lastLoopAt.x, here.z - lastLoopAt.z) >= 5;
+        if (awayFromLast && clock - lastLoopT > 5) {
           const i = detectLoop(f.traj.truth, j, 2, 30);
-          if (i >= 0) { f.loops.push({ i, j }); lastLoopT = clock; sfx.loop(); ctx.toast('↻ Loop closure اتلقط'); }
+          if (i >= 0) { f.loops.push({ i, j }); lastLoopT = clock; lastLoopAt = { x: here.x, z: here.z }; sfx.loop(); ctx.toast('↻ Loop closure: رجعت لمكان اتمسح قبل كده، والدريفت هيتصلح'); }
         }
         if (dev.config.gnss && dev.rtk.fix === 4) f.gnssFix.push(j);
         pending.set(++seq, j);

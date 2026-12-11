@@ -67,7 +67,7 @@ const rows = [
   ['النتيجة مقبولة للتسليم','Result accepted for delivery','结果可交付'], ['النتيجة محتاجة مراجعة قبل التسليم','Result needs review before delivery','交付前需复查'],
   ['أصوات المحاكي','Simulator sounds','模拟器音效'], ['مستوى الصوت','Volume','音量'],
   ['عن بُعد','About BU\'D','关于 BU\'D'], ['التقييم النهائي','Final assessment','最终评估'], ['SLAM · Q15','SLAM · Q15','SLAM · Q15'],
-  ['الخطوط: ثمانية Sans وOi وIBM Plex.','Fonts: Thmanyah Sans, Oi and IBM Plex.','字体：Thmanyah Sans、Oi 和 IBM Plex。'],
+  ['الخطوط: ثمانية Sans وIBM Plex.','Fonts: Thmanyah Sans and IBM Plex.','字体：Thmanyah Sans 和 IBM Plex。'],
   ['من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.','From device preparation to data delivery. Practise every step.','从设备准备到数据交付，练习每个步骤。'],
 ];
 const dictionary = new Map([...legacyTranslations, ...rows].map(row => [row[0], row]));

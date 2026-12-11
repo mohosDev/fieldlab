@@ -310,13 +310,12 @@ export function scoreMission(m: Mission): Score {
 
   const method = m.plan.method;
   if (method === 'GCP') {
-    const used = f.obs.filter((o) => m.office.gcpRole[o.id] !== 'off'), checks = used.filter((o) => m.office.gcpRole[o.id] === 'check').length;
+    const used = f.obs.filter((o) => m.office.gcpRole[o.id] !== 'off');
     const controls = used.filter(o => m.office.gcpRole[o.id] !== 'check');
     const hull = hullCoverage(m.plan.gcps.filter(point => controls.some(observation => observation.id === point.id)), m.world.area);
-    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5) - (checks ? 0 : 3);
+    const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5);
     parts.push({ name: 'نقاط التحكم', got: Math.max(0, Math.round(gcpPts)), max: 15 });
-    if (controls.length < 3) notes.push(`رصدت ${controls.length} نقاط Control. المطلوب 3 على الأقل.`);
-    if (!checks) notes.push('ما سبتش ولا Check point: الدقة اللي في التقرير مش متحقق منها بشكل مستقل.');
+    if (controls.length < 3) notes.push(`رصدت ${controls.length} نقاط ربط. المطلوب 3 على الأقل.`);
     if (hull < m.world.hullMin) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
   } else if (method === 'RTK') {
     const share = new Set(f.gnssFix).size / Math.max(1, f.traj.truth.length);
@@ -332,6 +331,7 @@ export function scoreMission(m: Mission): Score {
   else if (!m.office.optimized) notes.push('عندك loops بس ما شغلتش الـ optimization في المكتب.');
 
   const ratio = f.fastSteps / Math.max(1, f.traj.truth.length);
+  if ((f.fastTurns ?? 0) > 3) notes.push(`لفّيت بسرعة ${f.fastTurns} مرة أثناء التسجيل. الالتفاف المفاجئ بيضعف مطابقة المسحات.`);
   parts.push({ name: 'أسلوب المشي', got: Math.max(0, Math.round(10 * (1 - Math.min(1, ratio * 4))) - 2 * f.envChanges), max: 10 });
   if (ratio > 0.05) notes.push('جريت كتير. المشي السريع بيزوّد الدريفت ويقلل كثافة النقاط.');
 
@@ -350,8 +350,16 @@ export function scoreMission(m: Mission): Score {
   const target = m.world.target, accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (target + 0.12 - a) / 0.12))); // full marks ≤ target, zero 12 cm worse
   if (m.processing) {
     accuracy = method === 'GCP' ? m.processing.rms : m.processing.surfaceRms;
-    parts.push({ name: method === 'GCP' ? 'دقة Check' : 'دقة السطح', got: accuracy !== null && accuracy < (method === 'GCP' ? ACCEPTANCE_M : SURFACE_LIMIT_M) ? 40 : 0, max: 40 });
+    parts.push({ name: method === 'GCP' ? 'دقة الربط' : 'دقة السطح', got: accuracy !== null && accuracy < (method === 'GCP' ? ACCEPTANCE_M : SURFACE_LIMIT_M) ? 40 : 0, max: 40 });
     if (m.processing.surfaceRms !== null) notes.push(`Surface RMS = ${(m.processing.surfaceRms * 1000).toFixed(1)} مم.`);
+    // Controls are held exactly by the adjustment, so their residual reads ~0. With no check point the honest
+    // number is the processed path against the simulator's ground truth.
+    if (method === 'GCP' && m.office.fit) {
+      const poses = bestPoses(m);
+      let s = 0;
+      for (let k = 0; k < poses.length; k++) { const a = apply(m.office.fit, poses[k]), b = toCrs(f.traj.truth[k]); s += (a.e - b.e) ** 2 + (a.n - b.n) ** 2 + (a.h - b.h) ** 2; }
+      accuracy = Math.sqrt(s / Math.max(1, poses.length));
+    }
   } else if (m.office.fit) {
     const poses = bestPoses(m);
     let s = 0;
@@ -392,5 +400,10 @@ export function enterReport(ctx: Ctx) {
   $('reportVerdict').textContent = m.processing?.accepted ? 'النتيجة مقبولة للتسليم' : 'النتيجة محتاجة مراجعة قبل التسليم';
   // facts (numbers, frames) read as information, not as mistakes
   const info = /^Surface RMS|من المسار كان RTK FIX\.$|^إحداثيات LOCAL|^حجم الكومة/;
+  $('reportPdf').onclick = async () => {
+    const b = $<HTMLButtonElement>('reportPdf'); b.disabled = true;
+    try { const { downloadAssessment } = await import('./mission-report'); await downloadAssessment(m, sc, raw); }
+    finally { b.disabled = false; }
+  };
   $('reportNotes').innerHTML = sc.notes.map((t) => `<li class="${t.startsWith('✓') ? 'good' : info.test(t) ? 'info' : ''}">${t}</li>`).join('');
 }

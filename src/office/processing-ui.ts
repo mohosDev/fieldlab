@@ -20,7 +20,7 @@ const nextPaint = () => new Promise<void>(resolve => requestAnimationFrame(() =>
 export function enterProcessing(ctx: Ctx) {
   const mission = ctx.mission!, cloud = mission.field.cloud;
   const result = $('processResult'), progress = $<HTMLProgressElement>('processProgress');
-  const canvas = $<HTMLCanvasElement>('processCanvas'), picker = $<HTMLSelectElement>('processCheckPoint');
+  const canvas = $<HTMLCanvasElement>('processCanvas');
   const isGcp = mission.plan.method === 'GCP';
   const observed = new Set(mission.field.obs.map(observation => observation.id));
   let running = false, editing = !mission.processing;
@@ -30,13 +30,6 @@ export function enterProcessing(ctx: Ctx) {
 
   $('processProject').textContent = `${mission.project} · ${mission.world.name} · ${mission.plan.method}`;
   $('processControl').hidden = !isGcp;
-  const originalCheck = mission.plan.checkPointId ?? mission.plan.gcps.find(point => mission.office.gcpRole[point.id] === 'check')?.id;
-  picker.replaceChildren(new Option('اختر نقطة مرصودة', ''), ...mission.plan.gcps.map(point => {
-    const option = new Option(observed.has(point.id) ? point.id : `${point.id} · لم تُرصد`, point.id);
-    option.disabled = !observed.has(point.id);
-    return option;
-  }));
-  picker.value = originalCheck ?? '';
   const stageNodes = steps.map(({ title }, index) => {
     const item = document.createElement('li'), marker = document.createElement('span'), label = document.createElement('span'), state = document.createElement('small');
     marker.textContent = String(index + 1); marker.className = 'processing-stage-number';
@@ -93,17 +86,16 @@ export function enterProcessing(ctx: Ctx) {
 
   function renderControl() {
     if (!isGcp) return;
-    const valid = !!picker.value && observed.has(picker.value);
-    const controlCount = mission.plan.gcps.filter(point => observed.has(point.id) && point.id !== picker.value).length;
-    const label = !valid && picker.value ? `${picker.value} لم تُرصد. اختر علامة مرصودة أو أعد الرفع.`
-      : !valid ? 'حدد علامة مرصودة لتقييم الدقة. يمكنك تشغيل المعالجة لمراجعة النواقص.' : `${controlCount} للربط · ${picker.value} للتحقق فقط`;
-    $('processControlStatus').textContent = label;
+    const used = mission.plan.gcps.filter(point => observed.has(point.id)).length;
+    $('processControlStatus').textContent = used >= 3
+      ? `${used} نقطة ربط مرصودة. كلها هتدخل في حساب الإحداثيات.`
+      : `${used} نقطة ربط مرصودة بس. المطلوب 3 على الأقل.`;
     const table = document.createElement('table');
-    table.innerHTML = '<thead><tr><th>العلامة</th><th>E</th><th>N</th><th>H</th><th>الاستخدام</th></tr></thead>';
+    table.innerHTML = '<thead><tr><th>العلامة</th><th>E</th><th>N</th><th>H</th><th>الحالة</th></tr></thead>';
     const body = table.createTBody();
     for (const point of mission.plan.gcps) {
       const ref = controlReference(point), row = body.insertRow();
-      const values = [point.id, ref.e.toFixed(3), ref.n.toFixed(3), ref.h.toFixed(3), !observed.has(point.id) ? 'لم تُرصد' : picker.value === point.id ? 'تحقق مستقل' : 'ربط'];
+      const values = [point.id, ref.e.toFixed(3), ref.n.toFixed(3), ref.h.toFixed(3), observed.has(point.id) ? 'ربط' : 'لم تُرصد'];
       values.forEach((value, index) => { const cell = row.insertCell(); cell.textContent = value; if (index < 4) cell.dir = 'ltr'; });
     }
     $('controlImportSummary').replaceChildren(table);
@@ -157,10 +149,9 @@ export function enterProcessing(ctx: Ctx) {
     });
   }
 
-  picker.onchange = renderControl;
   $('controlCsv').onclick = () => {
     const rows = mission.plan.gcps.map(point => {
-      const q = controlReference(point), role = picker.value === point.id ? 'Check' : 'Control';
+      const q = controlReference(point), role = 'Control';
       return `${point.id},${q.e.toFixed(3)},${q.n.toFixed(3)},${q.h.toFixed(3)},${role},${observed.has(point.id)}`;
     });
     download(['id,E,N,H,role,observed', ...rows].join('\n'), 'FIELDLAB-control.csv', 'text/csv');
@@ -186,11 +177,11 @@ export function enterProcessing(ctx: Ctx) {
   $('runProcessing').onclick = async () => {
     if (running || !cloud.count) return;
     running = true;
-    const previous = mission.processing, previousOffice = { ...mission.office }, previousCheck = mission.plan.checkPointId;
+    const previous = mission.processing, previousOffice = { ...mission.office };
     const options: ProcessingOptions = { moving: filters.moving.checked, weak: filters.weak.checked, rgb: !!cloud.rgb && filters.rgb.checked };
     if (isGcp) {
-      mission.plan.checkPointId = picker.value || undefined;
-      mission.office.gcpRole = Object.fromEntries(mission.plan.gcps.map(point => [point.id, !observed.has(point.id) ? 'off' : point.id === picker.value ? 'check' : 'control']));
+      mission.plan.checkPointId = undefined;
+      mission.office.gcpRole = Object.fromEntries(mission.plan.gcps.map(point => [point.id, observed.has(point.id) ? 'control' : 'off']));
     }
     render();
     try {
@@ -205,7 +196,7 @@ export function enterProcessing(ctx: Ctx) {
       await saveProject(mission);
       editing = false; running = false; render(); showStage(4);
     } catch {
-      mission.processing = previous; mission.office = previousOffice; mission.plan.checkPointId = previousCheck;
+      mission.processing = previous; mission.office = previousOffice;
       poses = bestPoses(mission); running = false; render(); showStage(-1);
       result.textContent = 'تعذّرت المعالجة أو حفظ النتيجة. يمكنك المحاولة مرة أخرى.';
     }

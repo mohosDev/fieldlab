@@ -14,7 +14,7 @@ interface Sweep {
   count: number; cond: number; walls: number;
 }
 
-it('delivers a closed Villa survey with independent control and check points', async () => {
+it('delivers a closed Villa survey with four control points', async () => {
   const texture = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation(() => new Texture());
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) });
   let sweep: Sweep | undefined;
@@ -36,7 +36,7 @@ it('delivers a closed Villa survey with independent control and check points', a
       [0, 17], [-17, 17], [-17, -14], [17, -14], [17, 17], [0, 8],
       [0, 3], [-3, 0], [-3, 3], [0, 3], [0, 8], [0, 17],
     ];
-    const marks = new Map<number, 'control' | 'check'>([[1, 'control'], [2, 'control'], [3, 'control'], [4, 'check']]);
+    const marks = new Map<number, 'control'>([[1, 'control'], [2, 'control'], [3, 'control'], [4, 'control']]);
     let lastYaw = 0;
     for (let leg = 1; leg < waypoints.length; leg++) {
       const [x, z] = waypoints[leg - 1], [nextX, nextZ] = waypoints[leg];
@@ -77,7 +77,7 @@ it('delivers a closed Villa survey with independent control and check points', a
     expect(las.byteLength).toBe(227 + 26 * count);
     expect(las.getUint16(247, true) % 257).toBe(0);
 
-    field.obs.pop();
+    field.obs.pop(); field.obs.pop(); // two controls left: below the minimum of three
     mission.processing = assessProcessing(mission, poses, options, count, surfaceRms);
     expect(mission.processing.accepted).toBe(false);
     expect(missionLas(mission)).toBeDefined(); // LAS is never locked (Hosam, 2026-12-12)

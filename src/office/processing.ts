@@ -127,24 +127,24 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
 
   let rms: number | null = null;
   if (plan.method === 'GCP') {
+    // Every observed mark is a Control (tie) point; there is no separate Check point (Hosam, 2026-12-12).
+    // The reported accuracy is the RMS of the Control residuals after the fit, as survey software shows it.
     const observed = new Set(field.obs.map(point => point.id));
-    const controls = plan.gcps.filter(point => observed.has(point.id) && office.gcpRole[point.id] === 'control');
-    const checks = field.obs.map((observation, index) => ({ observation, index }))
-      .filter(({ observation }) => office.gcpRole[observation.id] === 'check' && poses[observation.pose]
-        && plan.gcps.some(point => point.id === observation.id));
+    const controls = plan.gcps.filter(point => observed.has(point.id) && office.gcpRole[point.id] !== 'off');
     const spread = hullCoverage(controls, world.area);
     if (controls.length < 3 || spread < world.hullMin)
-      need(controls.length < 3 ? `نقاط Control المرصودة ${controls.length}، والمطلوب 3 على الأقل.` : `نقاط Control تغطي ${Math.round(spread * 100)}% من مساحة الموقع، والمطلوب ${Math.round(world.hullMin * 100)}%. وزّعها على أطراف منطقة العمل.`, observed.size > controls.length + 1 ? 'setup' : 'resurvey');
-    if (!checks.length) need(observed.size > controls.length ? 'لم تُختر نقطة Check من النقاط المرصودة.' : 'لم تُرصد نقطة Check مستقلة.', observed.size > controls.length ? 'setup' : 'resurvey');
-    if (checks.length && office.fit) {
-      const sum = checks.reduce((total, { observation, index }) => {
+      need(controls.length < 3 ? `نقاط الربط المرصودة ${controls.length}، والمطلوب 3 على الأقل.` : `نقاط الربط تغطي ${Math.round(spread * 100)}% من مساحة الموقع، والمطلوب ${Math.round(world.hullMin * 100)}%. وزّعها على أطراف منطقة العمل.`);
+    const residuals = field.obs.map((observation, index) => ({ observation, index }))
+      .filter(({ observation }) => poses[observation.pose] && controls.some(point => point.id === observation.id));
+    if (residuals.length && office.fit) {
+      const sum = residuals.reduce((total, { observation, index }) => {
         const expected = controlReference(plan.gcps.find(point => point.id === observation.id)!);
         const actual = apply(office.fit!, gcpMeasured(mission, index, poses));
         return total + (expected.e - actual.e) ** 2 + (expected.n - actual.n) ** 2 + (expected.h - actual.h) ** 2;
       }, 0);
-      rms = Math.sqrt(sum / checks.length);
+      rms = Math.sqrt(sum / residuals.length);
     }
-    if (checks.length && (rms === null || rms >= ACCEPTANCE_M)) need(rms === null ? 'خطأ Check لم يُحسب.' : `خطأ Check ${(rms * 1000).toFixed(1)} mm، والحد أقل من 10 mm.`);
+    if (controls.length >= 3 && (rms === null || rms >= ACCEPTANCE_M)) need(rms === null ? 'خطأ الربط لم يُحسب.' : `خطأ الربط ${(rms * 1000).toFixed(1)} mm، والحد أقل من 10 mm.`);
   }
   if (plan.method === 'RTK' && (!plan.base || !field.gnssFix.length)) need(!plan.base ? 'لم يُحدد مكان Base في التخطيط.' : 'لا توجد أرصاد GNSS Fixed في التسجيل. شغّل GNSS وانتظر Fixed في مكان مكشوف.');
   return { options, count, rms, surfaceRms, areaTravel, issues, accepted: !issues.length };

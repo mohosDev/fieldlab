@@ -8,12 +8,12 @@ import { controlReference, issueOf } from './processing';
 import { drawProcessingPreview, previewReturns, type Return } from './processing-preview';
 
 const WIDTH = 1190, HEIGHT = 1684;
-// Hosam DS v0.3 on paper: ink borders, solid offset shadows, lime for the one status, Oi for titles.
+// Hosam DS v0.3 on paper: ink borders, solid offset shadows, lime for the one status, Thmanyah bold for titles.
 const ink = '#0b0b0b', muted = '#4a4a45', pale = '#f5f5ef', accent = '#b8f03c', amber = '#ffc83d';
-const SANS = '"Thmanyah Sans", "IBM Plex Sans Arabic", Arial, sans-serif', DISPLAY = 'Oi, "Thmanyah Sans", sans-serif', MONO = '"IBM Plex Mono", monospace';
+const SANS = '"Thmanyah Sans", "IBM Plex Sans Arabic", Arial, sans-serif', MONO = '"IBM Plex Mono", monospace';
 let logo: HTMLImageElement | null = null;
 async function loadBrand() {
-  await Promise.all([`700 28px ${SANS}`, `400 28px ${SANS}`, `40px ${DISPLAY}`, `28px ${MONO}`].map((f) => document.fonts.load(f, 'بُعد 0123').catch(() => [])));
+  await Promise.all([`700 28px ${SANS}`, `400 28px ${SANS}`, `28px ${MONO}`].map((f) => document.fonts.load(f, 'بُعد 0123').catch(() => [])));
   if (logo) return;
   const img = new Image(); img.src = `${import.meta.env.BASE_URL}branding/bud/bud-primary.svg`;
   try { await img.decode(); logo = img; } catch { logo = null; }
@@ -63,11 +63,11 @@ function page() {
     if (shadow) rect(x + shadow, y + shadow, w, h, ink);
     rect(x, y, w, h, fill); g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
   };
-  /** Page header: canvas band, logo on the reading-end side, Oi title. */
+  /** Page header: canvas band, logo on the reading-end side, bold title. */
   const header = (title: string, h = 190) => {
     rect(0, 0, WIDTH, h, pale); rect(0, h - 4, WIDTH, 4, ink);
     if (logo) g.drawImage(logo, 56, 24, 180, 180 * 650 / 820);
-    draw(title, 1118, h / 2 + 24, 52, ink, 'rtl', false, 820, DISPLAY);
+    draw(title, 1118, h / 2 + 24, 52, ink, 'rtl', true, 820, SANS);
   };
   return { canvas, g, draw, rect, box, header };
 }
@@ -140,22 +140,22 @@ export async function createMissionReport(mission: Mission) {
     box(x,y,506,86,'#fff',4); draw(label,x+482,y+32,21,muted);
     draw(value,dir === 'rtl' ? x+482 : x+24,y+68,26,ink,dir,true,460);
   });
-  draw('نتائج التحقق', 1118, 765, 34, ink, 'rtl', false, 1040, DISPLAY);
+  draw('نتائج المعالجة', 1118, 765, 34, ink, 'rtl', true, 1040, SANS);
   const metrics = [
     ['النقاط الخام', count(mission.field.cloud.count)],
     ['بعد الفلترة', count(report.count)],
     ['خطأ السطح', millimetres(report.surfaceRms)],
-    [...(mission.plan.method === 'GCP' ? ['خطأ التحقق', millimetres(report.rms)] : ['حد خطأ السطح', '< 15 mm'])],
+    [...(mission.plan.method === 'GCP' ? ['خطأ الربط', millimetres(report.rms)] : ['حد خطأ السطح', '< 15 mm'])],
   ];
   metrics.forEach(([label,value], index) => {
     const x = 72 + (3 - index) * 266;
     box(x,792,242,120,index === 0 ? accent : '#fff'); draw(label,x+220,830,22,ink); draw(value,x+20,884,30,ink,'ltr',false,205,MONO);
   });
-  draw('مسار الرفع ونقاط المرجع', 1118, 978, 32, ink, 'rtl', false, 1040, DISPLAY);
+  draw('مسار الرفع ونقاط المرجع', 1118, 978, 32, ink, 'rtl', true, 1040, SANS);
   const map = document.createElement('canvas'); map.width = 1046; map.height = 425;
   drawProcessingPreview(map, mission, bestPoses(mission), 0, 1, [], true); rect(78,1016,1046,425,ink); g.drawImage(map,72,1010); g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(73.5,1011.5,1043,422);
   const mapLegend = mission.plan.method === 'RTK' ? 'المسار المعالج بالأخضر. الدائرة الزرقاء BASE-01 موقع المحطة المرجعية.'
-    : mission.plan.method === 'GCP' ? 'المسار المعالج بالأخضر. تظهر نقطة التحقق باللون الأزرق عند تعيينها.'
+    : mission.plan.method === 'GCP' ? 'المسار المعالج بالأخضر، والمثلثات نقاط الربط المرصودة.'
       : 'المسار المعالج بالأخضر. المسار المخطط بخط متقطع.';
   draw(mapLegend,1118,1485,23,muted);
   footer(first, 1);
@@ -174,7 +174,7 @@ export async function createMissionReport(mission: Mission) {
   footer(cloudSheet, 2);
   const newQualityPage = () => {
     const sheet = page(); pages.push(sheet);
-    sheet.header('تفاصيل المعالجة والتحقق');
+    sheet.header('تفاصيل المعالجة');
     footer(sheet, pages.length);
     return sheet;
   };
@@ -194,15 +194,15 @@ export async function createMissionReport(mission: Mission) {
   };
   paragraph(`الفلاتر: الأجسام المتحركة ${report.options.moving ? 'مفعّل' : 'متوقف'}، الارتدادات الضعيفة ${report.options.weak ? 'مفعّل' : 'متوقف'}، ألوان المشهد ${report.options.rgb ? 'مفعّلة' : 'متوقفة'}.`);
   paragraph(`Threshold: الارتدادات الأضعف من شدة 0.08 تُستبعد عند تفعيل فلتر الارتدادات الضعيفة. النقاط الخام ${count(mission.field.cloud.count)}، بعد الفلترة ${count(report.count)}، وخطأ السطح ${millimetres(report.surfaceRms)}.`);
-  paragraph('حدود التسليم: خطأ Check أقل من 10 مم، وخطأ السطح أقل من 15 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
+  paragraph('حدود التسليم: خطأ الربط أقل من 10 مم، وخطأ السطح أقل من 15 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
   if (mission.plan.method === 'RTK' && mission.plan.base) {
     const base = mission.plan.base;
-    y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 53;
+    y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',true,1040,SANS); y += 53;
     quality.draw(`E ${base.e.toFixed(3)}   N ${base.n.toFixed(3)}   H ${base.h.toFixed(3)} m`,72,y,28,ink,'ltr'); y += 49;
     quality.draw(`${BASE_RADIO.frequency} MHz / ${BASE_RADIO.protocol} / Fixed epochs ${mission.field.gnssFix.length}`,72,y,26,muted,'ltr'); y += 49;
   }
   if (mission.plan.method === 'GCP') {
-    y += 34; quality.draw('علامات الربط والتحقق',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 56;
+    y += 34; quality.draw('علامات الربط',1118,y,33,ink,'rtl',true,1040,SANS); y += 56;
     for (const mark of mission.plan.gcps) {
       space(72);
       const reference = controlReference(mark), role = mission.office.gcpRole[mark.id], found = mission.field.obs.findIndex(o => o.id === mark.id);
@@ -218,7 +218,7 @@ export async function createMissionReport(mission: Mission) {
     }
   }
   if (report.issues.length) {
-    space(106); y += 42; quality.draw('الملاحظات قبل التسليم',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 54;
+    space(106); y += 42; quality.draw('الملاحظات قبل التسليم',1118,y,33,ink,'rtl',true,1040,SANS); y += 54;
     report.issues.map(issueOf).forEach((issue, index) => { paragraph(`${index + 1}. ${issue.text}`); y += 13; });
   }
   const bytes = await Promise.all(pages.map(async ({ canvas }) => {
@@ -231,4 +231,60 @@ export async function createMissionReport(mission: Mission) {
 export async function downloadMissionReport(mission: Mission) {
   const name = mission.project.replace(/[^\p{L}\p{N}_-]/gu, '_');
   download(await createMissionReport(mission), `${name}_mission-report.pdf`, 'application/pdf');
+}
+
+/** One-page assessment sheet: score, per-part bars, the two accuracy numbers and the trainer notes. */
+export async function createAssessmentReport(mission: Mission, score: { total: number; accuracy: number | null; parts: { name: string; got: number; max: number }[]; notes: string[] }, rawDrift: number) {
+  await document.fonts.ready; await loadBrand();
+  const sheet = page(), { draw, box, rect, g } = sheet;
+  sheet.header('تقييم مهمة الرفع', 250);
+  const direction = /[\p{Script=Arabic}]/u.test(mission.project) ? 'rtl' : 'ltr';
+  draw(mission.project, 1118, 214, 30, ink, 'rtl', false, 820, direction === 'ltr' ? MONO : SANS);
+  // score block
+  const accepted = !!mission.processing?.accepted;
+  box(72, 300, 360, 230, accent);
+  draw(String(score.total), 96, 450, 150, ink, 'ltr', false, 300, MONO);
+  draw('/100', 330, 450, 36, ink, 'ltr', false, 100, MONO);
+  draw(accepted ? 'النتيجة مقبولة للتسليم' : 'النتيجة محتاجة مراجعة قبل التسليم', 1118, 350, 36, ink, 'rtl', true, 640);
+  const facts = [
+    ['الجهاز', mission.device.name], ['الموقع', mission.world.name], ['وضع الرفع', mission.plan.method],
+    ['التاريخ', new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(mission.processing?.processedAt ?? Date.now())],
+  ];
+  facts.forEach(([label, value], i) => { const y = 410 + i * 34; draw(label, 1118, y, 22, muted); draw(value, 470, y, 22, ink, 'ltr', false, 460, /[\p{Script=Arabic}]/u.test(value) ? SANS : MONO); });
+  // parts
+  draw('توزيع الدرجة', 1118, 610, 34, ink, 'rtl', true);
+  score.parts.forEach((p, i) => {
+    const y = 640 + i * 70, r = p.max ? p.got / p.max : 0;
+    box(72, y, 1046, 56, '#fff', 4);
+    draw(p.name, 1096, y + 37, 24, ink, 'rtl', false, 420);
+    draw(`${p.got}/${p.max}`, 96, y + 37, 24, ink, 'ltr', true, 120, MONO);
+    rect(220, y + 20, 420, 16, pale); g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(220, y + 20, 420, 16);
+    rect(640 - 420 * r, y + 20, 420 * r, 16, r >= 1 ? accent : r < .5 ? amber : '#d8f59a');
+  });
+  let y = 640 + score.parts.length * 70 + 40;
+  const metric = (label: string, value: string, x: number) => { box(x, y, 506, 100, '#fff', 4); draw(label, x + 482, y + 38, 22, muted); draw(value, x + 24, y + 82, 34, ink, 'ltr', true, 460, MONO); };
+  metric('الدقة النهائية', score.accuracy === null ? '—' : `${(score.accuracy * 100).toFixed(1)} cm`, 606);
+  metric('دريفت خام (قبل التصحيح)', `${(rawDrift * 100).toFixed(1)} cm`, 72);
+  y += 160;
+  draw('ملاحظات المدرب', 1118, y, 34, ink, 'rtl', true); y += 50;
+  g.font = `400 24px ${SANS}`;
+  for (const note of score.notes) {
+    const words = note.split(/\s+/); let line = '';
+    const lines: string[] = [];
+    for (const w of words) { const next = line ? `${line} ${w}` : w; if (line && g.measureText(next).width > 990) { lines.push(line); line = w; } else line = next; }
+    if (line) lines.push(line);
+    if (y + lines.length * 36 > 1530) break;
+    rect(1106, y - 16, 12, 12, note.startsWith('✓') ? accent : ink);
+    for (const l of lines) { draw(l, 1090, y, 24, ink, 'rtl', false, 1000); y += 36; }
+    y += 8;
+  }
+  sheet.rect(72, 1556, 1046, 3, ink);
+  sheet.draw('بيانات تدريبية من بُعد · SLAM', 1118, 1608, 23, muted);
+  const blob = await new Promise<Blob>((resolve, reject) => sheet.canvas.toBlob(b => b ? resolve(b) : reject(new Error('PDF page rendering failed')), 'image/jpeg', .94));
+  return pdf([new Uint8Array(await blob.arrayBuffer())]);
+}
+
+export async function downloadAssessment(mission: Mission, score: Parameters<typeof createAssessmentReport>[1], rawDrift: number) {
+  const name = mission.project.replace(/[^\p{L}\p{N}_-]/gu, '_');
+  download(await createAssessmentReport(mission, score, rawDrift), `${name}_assessment.pdf`, 'application/pdf');
 }

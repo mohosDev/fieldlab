@@ -21,7 +21,9 @@ export interface DriftParams {
   fastSpeed: number;     // m/s above which tracking degrades
 }
 
-export const DEFAULT_DRIFT: DriftParams = { yawWalkDeg: 0.015, turnScale: 0.004, transNoise: 0.002, zPerMetre: 0.0006, fastSpeed: 1.5 };
+// Tuned so a careful walk drifts only a few cm over ~100 m before correction (Hosam, 2026-12-12);
+// running, sharp turns and plain corridors multiply it.
+export const DEFAULT_DRIFT: DriftParams = { yawWalkDeg: 0.004, turnScale: 0.0008, transNoise: 0.001, zPerMetre: 0.0003, fastSpeed: 1.5 };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -53,7 +55,8 @@ export class Trajectory {
     const f2 = fwd * (1 + gauss(this.rand) * n), s2 = side * (1 + gauss(this.rand) * n);
     const ce = Math.cos(prevE.yaw), se = Math.sin(prevE.yaw);
     const dYaw = wrap(truePose.yaw - prevT.yaw);
-    const yawErr = gauss(this.rand) * (this.p.yawWalkDeg * Math.PI / 180) * Math.sqrt(step) * k + dYaw * this.p.turnScale * gauss(this.rand) * k;
+    const sharp = Math.abs(dYaw) / dt > 3 ? 3 : 1; // a sudden swing smears scan matching
+    const yawErr = gauss(this.rand) * (this.p.yawWalkDeg * Math.PI / 180) * Math.sqrt(step) * k + dYaw * this.p.turnScale * gauss(this.rand) * k * sharp;
     this.distance += step;
     this.est.push({
       t: truePose.t,
@@ -73,11 +76,17 @@ export class Trajectory {
 
 export interface LoopClosure { i: number; j: number }
 
-/** Earliest earlier pose a revisit closes onto (the map is anchored to the first visit): within radius and ≥ minGap s apart. */
-export function detectLoop(truth: Pose[], j: number, radius = 2, minGap = 30): number {
+/**
+ * Earliest earlier pose a revisit closes onto (the map is anchored to the first visit): within radius, ≥ minGap s apart,
+ * and the path must have left the spot by ≥ minAway m in between. Standing still (a GCP grab, a pause) is not a revisit.
+ */
+export function detectLoop(truth: Pose[], j: number, radius = 2, minGap = 30, minAway = 5): number {
   const pj = truth[j];
-  for (let i = 0; i < j && truth[i].t < pj.t - minGap; i++)
-    if (Math.hypot(truth[i].x - pj.x, truth[i].z - pj.z, truth[i].y - pj.y) < radius) return i;
+  for (let i = 0; i < j && truth[i].t < pj.t - minGap; i++) {
+    if (Math.hypot(truth[i].x - pj.x, truth[i].z - pj.z, truth[i].y - pj.y) >= radius) continue;
+    for (let k = i + 1; k < j; k++) if (Math.hypot(truth[k].x - pj.x, truth[k].z - pj.z) >= minAway) return i;
+    return -1; // later candidates span a sub-window of this one, so they never left the spot either
+  }
   return -1;
 }
 

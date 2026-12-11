@@ -6,7 +6,7 @@ import type { ENH, Fit } from '../core/slam/georef';
 import type { Device, WorldInfo } from '../devices/catalog';
 import type { SlamDevice } from '../devices/slam-device';
 
-export const MAX_POINTS = 6_000_000; // shortcut: in-memory cap per mission; stream to IndexedDB for longer jobs
+export const MAX_POINTS = 6_000_000; // shortcut: in-memory cap per mission; past it the cloud is thinned (see thin), not stopped
 
 export interface Gcp { reference?: ENH; id: string; x: number; z: number; y: number }
 export interface GcpObs { id: string; pose: number }
@@ -32,7 +32,18 @@ export class SweepCloud {
       rgb.set(this.rgb); this.rgb = rgb;
     }
   }
+  /** Keeps every other point, in place. Long jobs lose density evenly instead of the recording stopping. */
+  thin() {
+    let w = 0;
+    for (let r = 0; r < this.count; r += 2, w++) {
+      this.local[3 * w] = this.local[3 * r]; this.local[3 * w + 1] = this.local[3 * r + 1]; this.local[3 * w + 2] = this.local[3 * r + 2];
+      this.intensity[w] = this.intensity[r]; this.pose[w] = this.pose[r]; this.dyn[w] = this.dyn[r];
+      if (this.rgb) { this.rgb[3 * w] = this.rgb[3 * r]; this.rgb[3 * w + 1] = this.rgb[3 * r + 1]; this.rgb[3 * w + 2] = this.rgb[3 * r + 2]; }
+    }
+    this.count = w;
+  }
   add(data: Float32Array, n: number, poseIndex: number, dyn?: Uint8Array, rgb?: Uint8Array) {
+    if (this.count + n > MAX_POINTS && this.count > n) this.thin();
     const k = Math.min(n, MAX_POINTS - this.count);
     this.reserve(this.count + k);
     for (let j = 0; j < k; j++) {
@@ -66,7 +77,7 @@ export interface Mission {
   plan: { base?: TrainingBase; checkPointId?: string; route: { x: number; z: number }[]; gcps: Gcp[]; method: 'LOCAL' | 'GCP' | 'RTK' };
   field: {
     traj: Trajectory; loops: LoopClosure[]; obs: GcpObs[]; cloud: SweepCloud;
-    startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
+    startedAt: number; duration: number; fastSteps: number; fastTurns?: number; imuOk: boolean; batteryUsed: number;
     device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[]; envChanges: number;
     registration?: number[];
   };

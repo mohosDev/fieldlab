@@ -26,6 +26,9 @@
 <path class="bl-damma" fill="#0B0B0B" d="M985 256V279L1034 256Q1064 241 1055 218Q1049 196 1032 201Q1017 204 1008 220L1021 235Z"/>
 </g><g class="bl-latin" fill="#0B0B0B"><path transform="translate(331.220 595) scale(0.06 -0.06)" d="M77 0V698H416Q502 698 551.0 649.0Q600 600 600 519Q600 466 582.5 433.5Q565 401 535.5 386.0Q506 371 470 369V363Q495 363 522.0 354.0Q549 345 573.0 326.0Q597 307 612.0 275.5Q627 244 627 199Q627 144 603.5 99.0Q580 54 539.5 27.0Q499 0 447 0ZM229 288V128H404Q424 128 438.5 135.5Q453 143 461.0 157.0Q469 171 469 191V225Q469 245 461.0 259.0Q453 273 438.5 280.5Q424 288 404 288ZM229 570V412H380Q400 412 414.5 419.5Q429 427 436.5 441.5Q444 456 444 476V506Q444 526 436.5 540.5Q429 555 414.5 562.5Q400 570 380 570Z"/><path transform="translate(377.240 595) scale(0.06 -0.06)" d="M73 698H221V270Q221 221 233.5 188.5Q246 156 274.0 139.5Q302 123 347 123Q392 123 419.5 139.5Q447 156 460.0 188.5Q473 221 473 270V698H621V286Q621 183 594.0 117.0Q567 51 507.0 19.5Q447 -12 347 -12Q247 -12 187.0 19.5Q127 51 100.0 117.0Q73 183 73 286Z"/><path transform="translate(424.880 595) scale(0.06 -0.06)" d="M200 414H68V740H200Z"/><path transform="translate(446.960 595) scale(0.06 -0.06)" d="M77 0V698H340Q433 698 502.0 659.0Q571 620 609.0 542.5Q647 465 647 349Q647 233 609.0 155.5Q571 78 502.0 39.0Q433 0 340 0ZM229 135H340Q385 135 418.0 152.0Q451 169 468.5 204.5Q486 240 486 295V403Q486 459 468.5 494.0Q451 529 418.0 546.0Q385 563 340 563H229Z"/></g></svg><p id="bootLabel">جارٍ تجهيز المحاكي</p></div></section>
   <dialog id="pauseDialog" class="card pad"><h2 id="pauseTitle">المحاكاة متوقفة مؤقتًا</h2><p id="pauseInfo">الحركة والتسجيل والعدّادات متوقفة.</p><div class="row"><button id="resumeMission" class="btn primary">استكمال</button><button id="saveExitMission" class="btn">حفظ وخروج</button></div><p id="saveError" role="status"></p></dialog>
+  <dialog id="suggestDialog" class="card pad suggest-dialog"><header><h2>المسار وتوزيع النقاط المقترح</h2><button class="btn" id="suggestClose" aria-label="إغلاق">✕</button></header>
+    <div class="suggest-body"><div id="suggestMap"></div><div><ul id="suggestWhy" class="suggest-why"></ul><p class="suggest-legend"><span class="lg-route"></span>المسار <span class="lg-gcp"></span>نقطة ربط <span class="lg-base"></span>Base <span class="lg-gate"></span>البداية</p></div></div>
+    <div class="row"><button class="btn primary" id="suggestApply">استخدم المسار ده</button><button class="btn" id="suggestDismiss">هرسم بنفسي</button></div></dialog>
   <dialog id="projectDialog" class="card pad"><h2>مشاريعي</h2><div id="projectList"></div><button id="projectTrash" class="btn">سلة المشاريع</button><p id="projectStatus" role="status"></p><button id="closeProjects" class="btn">رجوع</button></dialog>
   <!-- 0. Launcher -->
   <section id="s-launcher" class="screen launcher">
@@ -142,11 +145,8 @@
     <aside class="card pad planside">
       <h2>التخطيط</h2>
       <label class="field"><span>طريقة العمل</span><div class="seg" id="planMethod"><button data-v="LOCAL">LOCAL · محلي</button><button data-v="GCP">GCP · نقاط تحكم</button><button data-v="RTK">RTK · Handheld</button></div></label>
+      <button class="btn" id="planSuggest" type="button">المسار وتوزيع النقاط المقترح</button>
       <div class="seg" id="planMode"><button data-v="route" class="on">ارسم المسار</button><button data-v="gcp">نقطة تحكم</button><button data-v="base" hidden>مكان Base</button></div><p id="planBaseInfo" class="tip" dir="ltr"></p>
-      <section id="planGcpRoles" class="gcp-plan-roles" hidden>
-        <h3>نقاط الربط والتحقق</h3><p>حدّد نقطة للتحقق من الدقة. ارصدها ميدانيًا مع باقي النقاط. المعالجة تستخدم نقاط الربط لحساب الإحداثيات، ثم تقارن نقطة التحقق بإحداثياتها المعروفة.</p>
-        <label class="field"><span>نقطة التحقق · Check</span><select id="planCheckPoint"></select></label><p id="planRoleCount"></p>
-      </section>
       <p class="tip">ارسم المسار لمعاينة نطاق التغطية المتوقع. في GCP وزّع النقاط في مناطق متباعدة، وعلى ارتفاعات مختلفة متى أمكن. التغطية المعروضة تقديرية وتراعي الحوائط على مستوى المسار.</p>
       <dl class="derived" id="planStats"></dl>
       <ul class="warnings" id="planWarn"></ul>
@@ -158,7 +158,7 @@
   <!-- 6. Field HUD -->
   <section id="s-field" class="screen hud" hidden>
     <aside id="operationGuide" class="operation-guide card"><h3>خطوات تشغيل Q15</h3><ol id="operationSteps"></ol><button id="operationNext" class="btn primary">فتح الجهاز والهاتف</button><p id="operationHint" role="status"></p></aside>
-    <div class="field-actions"><button id="pauseMission" class="btn">Pause</button><button id="exitMission" class="btn">Exit</button><button id="fullView" class="btn">Full view</button><button id="toggleGuidance" class="btn" aria-pressed="true">إخفاء الإرشادات</button><button id="togglePoints" class="btn" aria-pressed="true">إخفاء النقاط</button><button id="fieldPhone" class="btn">الهاتف والجهاز</button><button id="openBaseBrief" class="btn" hidden>موجز فريق المساحة</button></div>
+    <div class="field-actions"><button id="pauseMission" class="btn">Pause</button><button id="exitMission" class="btn">Exit</button><button id="fullView" class="btn">Full view</button><button id="toggleGuidance" class="btn" aria-pressed="true">إخفاء الإرشادات</button><button id="togglePoints" class="btn" aria-pressed="true">إخفاء النقاط</button><button id="fieldDevice" class="btn" aria-pressed="false">الجهاز <kbd>Tab</kbd></button><button id="fieldPhone" class="btn" aria-pressed="false">الموبايل <kbd>M</kbd></button><button id="openBaseBrief" class="btn" hidden>موجز فريق المساحة</button></div>
     <div class="card devscreen">
       <div class="devtop"><b id="dvName" dir="ltr">SLAM Scanner</b><span id="dvState" class="pill">جاهز</span></div>
       <dl>
@@ -175,7 +175,7 @@
     <!-- Device keys + phone app. Tab opens it (releases the mouse). -->
     <div id="devPanel" class="devpanel" hidden>
       <div class="card pad devkeys">
-        <div class="row"><h3>الجهاز</h3><button id="dpClose" class="btn">إغلاق اللوحة</button></div>
+        <div class="row"><h3>الجهاز</h3><button id="dpClose" class="btn" aria-label="إخفاء لوحة الجهاز">إخفاء</button></div>
         <div class="keys">
           <button class="btn pwr" data-pwr="master"><i></i>MASTER</button><button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button><button class="btn pwr" data-pwr="gnss" id="gnssPower" hidden><i></i>GNSS</button><span id="cameraLed" class="camera-led">Camera OFF</span><span id="gnssLed" class="camera-led" hidden>GNSS OFF</span>
         </div>
@@ -204,7 +204,7 @@
         <div id="phApp" class="device-capture-app" hidden>
           <nav class="cap-tabs" id="phTabs" dir="ltr"><button data-t="status" class="selected"><span>⚙</span>System</button><button data-t="project"><span>Ⓟ</span>Project</button><button data-t="data"><span>▤</span>Data</button><button data-t="log"><span>ℹ</span>Log</button></nav>
           <div class="cap-sensors" id="phStatus" dir="ltr"></div>
-          <div class="cap-preview"><canvas id="phonePreview" data-phone-canvas="preview" width="600" height="420" aria-label="Live scan preview"></canvas><div class="capture-sn" dir="ltr">SN: TRAINING-Q15</div><div class="cap-preview-options"><label>Points<input id="phPoints" type="checkbox" checked></label><label>Follow<input id="phFollow" type="checkbox"></label><label>Grid<input id="phGrid" type="checkbox" checked></label></div><div class="capture-version"><span>OmniSLAM Technology</span><span>Training UI</span></div></div>
+          <div class="cap-preview"><canvas id="phonePreview" data-phone-canvas="preview" width="600" height="420" aria-label="Live scan preview"></canvas><div class="capture-sn" dir="ltr">SN: TRAINING-Q15</div><div class="cap-preview-options"><label>Points<input id="phPoints" type="checkbox" checked></label><label>Follow<input id="phFollow" type="checkbox"></label><label>Grid<input id="phGrid" type="checkbox" checked></label></div><div class="capture-version"><span>Q15 Capture</span><span>Training UI</span></div></div>
           <div id="phReadings" class="cap-readings" dir="ltr"></div>
           <div class="cap-body">
           <section data-tab="status"><div class="system-actions"><button id="phInit">Init System</button><button id="phConfigShow">Config</button></div><p class="tip">ضع الجهاز على الأرض، وثبّته قبل التهيئة.</p></section>
@@ -223,7 +223,7 @@
     <div id="gcpObservation" class="gcp-observation" hidden><span id="gcpObservationText"></span><button id="gcpCancel" class="btn">إلغاء</button></div><div id="fieldPrompt" class="placement"></div>
     <div class="crosshair"></div>
     <div id="toast" class="toast" hidden></div>
-    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز والموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>E</kbd> افتح/اقفل باب · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
+    <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز · <kbd>M</kbd> الموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>E</kbd> افتح/اقفل باب · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
   </section>
 
   <!-- Processing and delivery -->
@@ -247,11 +247,10 @@
         <aside class="processing-sidebar">
           <div id="processSetup">
             <section id="processControl" class="process-control" hidden>
-              <h3>ربط الإحداثيات والتحقق</h3>
-              <p>نقاط الربط تضبط الإحداثيات. اختر نقطة رُصدت ميدانيًا لقياس الخطأ بعد الربط.</p>
-              <label class="field"><span>نقطة التحقق المستقلة</span><select id="processCheckPoint"></select></label>
+              <h3>ربط الإحداثيات</h3>
+              <p>كل علامة رصدتها في الموقع بتدخل كنقطة ربط، والمعالجة بتحوّل السحابة لإحداثيات المشروع على أساسها.</p>
               <p id="processControlStatus" role="status"></p>
-              <details><summary>إحداثيات العلامات وأدوارها</summary><div class="tablewrap" id="controlImportSummary"></div><button class="btn" id="controlCsv">تنزيل CSV</button></details>
+              <details><summary>إحداثيات العلامات</summary><div class="tablewrap" id="controlImportSummary"></div><button class="btn" id="controlCsv">تنزيل CSV</button></details>
             </section>
             <fieldset id="processOptions"><legend>إعدادات النتيجة</legend>
               <label class="check"><input type="checkbox" id="filterMoving" checked> إزالة الأجسام المتحركة</label>
@@ -332,7 +331,7 @@
         <dl class="report-metrics" id="reportMetrics"></dl>
       </div>
       <ul class="warnings" id="reportNotes"></ul>
-      <div class="row"><button class="btn" data-go="launcher">القائمة الرئيسية</button><button class="btn primary" id="retry">مهمة جديدة</button></div>
+      <div class="row"><button class="btn" data-go="launcher">القائمة الرئيسية</button><button class="btn" id="reportPdf">تنزيل التقييم PDF</button><button class="btn primary" id="retry">مهمة جديدة</button></div>
     </div>
   </section>
 
@@ -352,7 +351,7 @@
     <div class="card pad narrow">
       <h2>عن بُعد</h2>
       <p>منصة تدريب على المسح الميداني: SLAM الأول، وبعده TLS والدرون والتوتال ستيشن والـ GNSS.</p>
-      <p class="tip">الخامات: Poly Haven (CC0). الخطوط: ثمانية Sans وOi وIBM Plex. المحرك: Three.js (MIT).</p>
+      <p class="tip">الخامات: Poly Haven (CC0). الخطوط: ثمانية Sans وIBM Plex. المحرك: Three.js (MIT).</p>
       <button class="btn" data-go="launcher">رجوع</button>
     </div>
   </section>
