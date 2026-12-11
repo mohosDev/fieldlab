@@ -449,3 +449,11 @@ html[dir=ltr] .score-bars li i::after { transform-origin: left; }
 .suggest-dialog .row { display: flex; gap: 10px; }
 #planSuggest { background: var(--lime-soft); font-size: 13px; }
 @media (max-width: 760px) { .suggest-body { grid-template-columns: 1fr; } }
+
+/* Launcher: logo, line and buttons share one centre axis (Hosam, 2026-12-12) */
+.launcher .launchcol { width: min(100%, 440px); justify-items: center; text-align: center; }
+.launcher .brandblock { display: grid; justify-items: center; }
+.launcher .bud-logo { margin-inline: auto; }
+.launcher .lede { margin-inline: auto; text-align: center; }
+.launcher .menu { width: 100%; max-width: 440px; }
+.launcher .menu .btn { justify-content: center; text-align: center; }
