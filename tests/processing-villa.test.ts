@@ -80,7 +80,7 @@ it('delivers a closed Villa survey with independent control and check points', a
     field.obs.pop();
     mission.processing = assessProcessing(mission, poses, options, count, surfaceRms);
     expect(mission.processing.accepted).toBe(false);
-    expect(missionLas(mission)).toBeUndefined();
+    expect(missionLas(mission)).toBeDefined(); // LAS is never locked (Hosam, 2026-12-12)
 
     mission.plan.method = 'LOCAL';
     mission.plan.gcps = [];

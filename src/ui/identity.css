@@ -24,30 +24,30 @@ a { color: var(--forest); text-underline-offset: 3px; }
 
 /* ---------- core components ---------- */
 .card { background: var(--paper); border: var(--b); border-radius: 0; box-shadow: var(--sh); }
-.btn { border: var(--b); border-radius: 0; box-shadow: var(--sh); line-height: 1.5; font-weight: 700; }
-.btn:hover { transform: none; box-shadow: var(--sh); background: var(--lime-soft); }
-.btn.primary { background: var(--lime); color: var(--ink); border-color: var(--ink); }
-.btn.primary:hover { background: #c6f55e; }
-.btn:active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
-.btn:disabled, button.btn:disabled { color: #5c5c55; background: var(--muted-bg); border-color: #8a8a82; box-shadow: none; opacity: 1; }
-.btn.big { min-height: 50px; }
-.menu .btn { min-height: 50px; display: flex; align-items: center; }
-.menu .btn.primary { box-shadow: var(--sh-lg); }
-.linkbtn { font-family: var(--sans); color: var(--muted); }
-.linkbtn:hover { color: var(--ink); }
+.btn:not(:is(.phone, .physical-phone) *) { border: var(--b); border-radius: 0; box-shadow: var(--sh); line-height: 1.5; font-weight: 700; }
+.btn:not(:is(.phone, .physical-phone) *):hover { transform: none; box-shadow: var(--sh); background: var(--lime-soft); }
+.btn.primary:not(:is(.phone, .physical-phone) *) { background: var(--lime); color: var(--ink); border-color: var(--ink); }
+.btn.primary:not(:is(.phone, .physical-phone) *):hover { background: #c6f55e; }
+.btn:not(:is(.phone, .physical-phone) *):active { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--ink); }
+.btn:not(:is(.phone, .physical-phone) *):disabled, button.btn:not(:is(.phone, .physical-phone) *):disabled { color: #5c5c55; background: var(--muted-bg); border-color: #8a8a82; box-shadow: none; opacity: 1; }
+.btn.big:not(:is(.phone, .physical-phone) *) { min-height: 50px; }
+.menu:not(:is(.phone, .physical-phone) *) .btn { min-height: 50px; display: flex; align-items: center; }
+.menu:not(:is(.phone, .physical-phone) *) .btn.primary { box-shadow: var(--sh-lg); }
+.linkbtn:not(:is(.phone, .physical-phone) *) { font-family: var(--sans); color: var(--muted); }
+.linkbtn:not(:is(.phone, .physical-phone) *):hover { color: var(--ink); }
 
-.field { font-weight: 700; }
-.field input, .field select { border: var(--b); border-radius: 0; background: var(--paper); min-height: 46px; font-family: var(--sans); }
-.field input:focus, .field select:focus { outline: none; box-shadow: var(--sh); background: #fff; }
-.seg button { border: var(--b); border-radius: 0; font-family: var(--sans); font-weight: 500; transition: background-color .14s, box-shadow .14s var(--ease-out); }
-.seg button:hover { background: var(--lime-soft); }
-.seg button.on { background: var(--lime); box-shadow: var(--sh-sm); }
-.chip { border: var(--b); border-radius: 0; font-weight: 500; padding: 3px 10px; transition: background-color .14s; }
-.chip:not(:disabled):hover { background: var(--lime-soft); }
-.chip.on { background: var(--lime); box-shadow: var(--sh-sm); }
-.hintbox { border: var(--b); background: var(--lime-soft); }
+.field:not(:is(.phone, .physical-phone) *) { font-weight: 700; }
+.field:not(:is(.phone, .physical-phone) *) input, .field:not(:is(.phone, .physical-phone) *) select { border: var(--b); border-radius: 0; background: var(--paper); min-height: 46px; font-family: var(--sans); }
+.field:not(:is(.phone, .physical-phone) *) input:focus, .field:not(:is(.phone, .physical-phone) *) select:focus { outline: none; box-shadow: var(--sh); background: #fff; }
+.seg:not(:is(.phone, .physical-phone) *) button { border: var(--b); border-radius: 0; font-family: var(--sans); font-weight: 500; transition: background-color .14s, box-shadow .14s var(--ease-out); }
+.seg:not(:is(.phone, .physical-phone) *) button:hover { background: var(--lime-soft); }
+.seg:not(:is(.phone, .physical-phone) *) button.on { background: var(--lime); box-shadow: var(--sh-sm); }
+.chip:not(:is(.phone, .physical-phone) *) { border: var(--b); border-radius: 0; font-weight: 500; padding: 3px 10px; transition: background-color .14s; }
+.chip:not(:is(.phone, .physical-phone) *):not(:disabled):hover { background: var(--lime-soft); }
+.chip.on:not(:is(.phone, .physical-phone) *) { background: var(--lime); box-shadow: var(--sh-sm); }
+.hintbox:not(:is(.phone, .physical-phone) *) { border: var(--b); background: var(--lime-soft); }
 code { border: 1.5px solid var(--ink); }
-.badge, .pill { border-radius: 0; }
+.badge:not(:is(.phone, .physical-phone) *), .pill:not(:is(.phone, .physical-phone) *) { border-radius: 0; }
 
 /* stage strip */
 .stages { border: var(--b); border-radius: 0; box-shadow: var(--sh); background: var(--paper); }
@@ -184,3 +184,62 @@ dialog[open]::backdrop { animation: fl-fade .24s ease-out both; }
 .warnings li.good { background: var(--lime-soft); }
 .language-options .btn { min-width: 140px; min-height: 52px; font-size: 17px; }
 #languageGate h1 { font-weight: 700; }
+
+/* ===== BU'D round (2026-12-12): name, logo, covers, display face ===== */
+/* Display face: Oi (DS "Display alt") for screen titles and big numbers only; body stays Thmanyah. */
+.pagehead h2, .page > .card > h2:first-child, .page > .card > .pagehead h2, .processing-heading h2, #lsTitle, .base-brief h2,
+#s-report h2, #languageGate h1, #pauseDialog h2, #projectDialog h2 { font-family: var(--display); font-weight: 400; letter-spacing: 0; line-height: 1.35; }
+.pagehead h2, .page > .card > h2:first-child { font-size: 30px; }
+.processing-heading h2 { font-size: clamp(28px, 3vw, 40px); }
+#lsTitle { font-size: 28px; }
+.score { font-family: var(--display); font-weight: 400; font-size: 88px; line-height: 1; }
+.score small { font-family: var(--mono); font-size: 22px; }
+.pick strong { font-family: var(--sans); font-weight: 700; }
+
+/* Covers: the character sits on the side opposite the reading start, the UI lives in the free space. */
+.backdrop { background: var(--canvas) url('/branding/bud/cover-rtl.jpg') center / cover no-repeat; }
+html[dir=ltr] .backdrop { background-image: url('/branding/bud/cover-ltr.jpg'); }
+.page { background: rgba(245, 245, 239, .9); }
+.launcher { background: none; grid-template-columns: minmax(0, 440px) 1fr; padding-inline: clamp(24px, 6vw, 96px); }
+.launcher .brandblock { background: none; border: 0; box-shadow: none; padding: 0 0 8px; }
+.bud-logo { display: block; width: clamp(220px, 24vw, 340px); height: auto; margin-bottom: 18px; }
+.launcher .lede { color: var(--ink); font-size: 17px; line-height: 1.8; max-width: 34ch; margin: 0; }
+.launchcol { gap: 28px; }
+.menu { gap: 14px; }
+.soundbtn { inset-inline-end: auto; inset-inline-start: 16px; }
+html[dir=ltr] .soundbtn { inset-inline-start: auto; inset-inline-end: 16px; }
+
+/* Language gate + boot: logo, no bar, no skip */
+.gate-logo { display: block; width: 200px; height: auto; margin: 0 auto 28px; }
+.entry-gate.boot-gate { background: var(--canvas); color: var(--ink); }
+.boot-logo { display: block; width: clamp(240px, 30vw, 400px); height: auto; margin: 0 auto; overflow: visible; }
+#bootLabel { font: 500 15px var(--sans); color: var(--muted); margin-top: 22px; }
+.boot-logo .bl-back, .boot-logo .bl-front { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.boot-gate:not([hidden]) .bl-back { animation: bl-draw .9s var(--ease-out) .1s forwards; }
+.boot-gate:not([hidden]) .bl-front { animation: bl-draw .9s var(--ease-out) .35s forwards; }
+.boot-gate:not([hidden]) .bl-word { animation: bl-rise .6s var(--ease-out) .8s both; }
+.boot-gate:not([hidden]) .bl-dot { animation: bl-pop .35s var(--ease-out) 1.2s both; }
+.boot-gate:not([hidden]) .bl-damma { animation: bl-pop .35s var(--ease-out) 1.35s both; }
+.boot-gate:not([hidden]) .bl-latin { animation: bl-fade .5s ease-out 1.5s both; }
+.boot-gate:not([hidden]) #bootLabel { animation: bl-fade .5s ease-out 1.6s both, bl-breathe 1.6s ease-in-out 2.2s infinite; }
+.bl-dot, .bl-damma { transform-box: fill-box; transform-origin: center; }
+@keyframes bl-draw { to { stroke-dashoffset: 0; } }
+@keyframes bl-rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes bl-pop { from { opacity: 0; transform: scale(.2); } }
+@keyframes bl-fade { from { opacity: 0; } }
+@keyframes bl-breathe { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .boot-logo .bl-back, .boot-logo .bl-front { stroke-dashoffset: 0; }
+  .boot-gate:not([hidden]) .bl-back, .boot-gate:not([hidden]) .bl-front { animation: none; }
+  .boot-gate:not([hidden]) .bl-word, .boot-gate:not([hidden]) .bl-dot, .boot-gate:not([hidden]) .bl-damma { animation: bl-fade .3s ease-out both; }
+  .boot-gate:not([hidden]) #bootLabel { animation: none; }
+}
+@media (max-width: 1000px) {
+  .launcher { grid-template-columns: minmax(0, 480px); justify-content: start; }
+}
+@media (max-width: 650px) {
+  .backdrop { background-size: 160% auto; background-position: 30% bottom; }
+  html[dir=ltr] .backdrop { background-position: 70% bottom; }
+  .bud-logo { width: 200px; }
+}
+.pwr.on:not(:is(.phone, .physical-phone) *) { background: var(--lime-soft); }

@@ -11,6 +11,11 @@
         ],
         "createdAt": "2026-12-09T10:22:13.998Z",
         "reason": "Hosam Design System v0.2 defines Canvas #F5F5EF as its official background token; brand-mandated, not a reflex choice"
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-11T20:44:28.400Z"
       }
     ]
   }

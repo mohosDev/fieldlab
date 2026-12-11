@@ -63,6 +63,9 @@ const rows = [
   ['لا توجد مشاريع محفوظة','No saved projects','暂无保存项目'], ['تعذّر فتح المشاريع المحفوظة','Unable to open saved projects','无法打开已保存项目'],
   ['جارٍ تجهيز المحاكي','Preparing your simulator','正在准备模拟器'], ['تخطي','Skip','跳过'],
   ['محاكي','Field','现场'], ['المسح الميداني','Survey Simulator','测量模拟器'],
+  ['محاكي المسح الميداني: من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.','Field survey simulator: from device preparation to data delivery. Practise every step.','野外测量模拟器：从设备准备到数据交付，练习每个步骤。'],
+  ['عن بُعد','About BU\'D','关于 BU\'D'], ['التقييم النهائي','Final assessment','最终评估'], ['SLAM · Q15','SLAM · Q15','SLAM · Q15'],
+  ['الخطوط: ثمانية Sans وOi وIBM Plex.','Fonts: Thmanyah Sans, Oi and IBM Plex.','字体：Thmanyah Sans、Oi 和 IBM Plex。'],
   ['من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.','From device preparation to data delivery. Practise every step.','从设备准备到数据交付，练习每个步骤。'],
 ];
 const dictionary = new Map([...legacyTranslations, ...rows].map(row => [row[0], row]));
@@ -107,7 +110,6 @@ export function installEntry() {
   languageSelect.onchange = () => applyLanguage(languageSelect.value as Language);
   const saved = ls.getItem('fl.language');
   if (saved === 'ar' || saved === 'en' || saved === 'zh') start(saved);
-  document.getElementById('skipBoot')!.onclick = finish;
   const pending = new Set<Node>();
   let scheduled = false;
   const observer = new MutationObserver(records => {

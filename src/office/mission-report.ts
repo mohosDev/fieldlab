@@ -8,7 +8,16 @@ import { controlReference, issueOf } from './processing';
 import { drawProcessingPreview, previewReturns, type Return } from './processing-preview';
 
 const WIDTH = 1190, HEIGHT = 1684;
-const ink = '#192a22', muted = '#51645a', pale = '#f0f4ee', accent = '#b8f03c';
+// Hosam DS v0.3 on paper: ink borders, solid offset shadows, lime for the one status, Oi for titles.
+const ink = '#0b0b0b', muted = '#4a4a45', pale = '#f5f5ef', accent = '#b8f03c', amber = '#ffc83d';
+const SANS = '"Thmanyah Sans", "IBM Plex Sans Arabic", Arial, sans-serif', DISPLAY = 'Oi, "Thmanyah Sans", sans-serif', MONO = '"IBM Plex Mono", monospace';
+let logo: HTMLImageElement | null = null;
+async function loadBrand() {
+  await Promise.all([`700 28px ${SANS}`, `400 28px ${SANS}`, `40px ${DISPLAY}`, `28px ${MONO}`].map((f) => document.fonts.load(f, 'بُعد 0123').catch(() => [])));
+  if (logo) return;
+  const img = new Image(); img.src = `${import.meta.env.BASE_URL}branding/bud/bud-primary.svg`;
+  try { await img.decode(); logo = img; } catch { logo = null; }
+}
 const count = (n: number) => n.toLocaleString('en-US');
 const millimetres = (n: number | null) => n === null ? '—' : `${(n * 1000).toFixed(1)} mm`;
 
@@ -43,13 +52,24 @@ function page() {
   canvas.width = WIDTH; canvas.height = HEIGHT;
   const g = canvas.getContext('2d')!;
   g.fillStyle = '#fff'; g.fillRect(0, 0, WIDTH, HEIGHT);
-  const draw = (value: string, x: number, y: number, size = 28, color = ink, direction: CanvasDirection = 'rtl', bold = false, maxWidth = 1040) => {
-    g.font = `${bold ? 700 : 400} ${size}px "IBM Plex Sans Arabic", Arial, sans-serif`;
+  const draw = (value: string, x: number, y: number, size = 28, color = ink, direction: CanvasDirection = 'rtl', bold = false, maxWidth = 1040, family = SANS) => {
+    g.font = `${bold && family === SANS ? 700 : 400} ${size}px ${family}`;
     g.direction = direction; g.textAlign = direction === 'rtl' ? 'right' : 'left'; g.fillStyle = color;
     g.fillText(value, x, y, maxWidth);
   };
   const rect = (x: number, y: number, w: number, h: number, color: string) => { g.fillStyle = color; g.fillRect(x,y,w,h); };
-  return { canvas, g, draw, rect };
+  /** Neo-brutal box: solid 6px shadow, fill, 3px ink border. */
+  const box = (x: number, y: number, w: number, h: number, fill = '#fff', shadow = 6) => {
+    if (shadow) rect(x + shadow, y + shadow, w, h, ink);
+    rect(x, y, w, h, fill); g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  };
+  /** Page header: canvas band, logo on the reading-end side, Oi title. */
+  const header = (title: string, h = 190) => {
+    rect(0, 0, WIDTH, h, pale); rect(0, h - 4, WIDTH, 4, ink);
+    if (logo) g.drawImage(logo, 56, 24, 180, 180 * 650 / 820);
+    draw(title, 1118, h / 2 + 24, 52, ink, 'rtl', false, 820, DISPLAY);
+  };
+  return { canvas, g, draw, rect, box, header };
 }
 
 const ramp = (t: number) => {
@@ -92,35 +112,35 @@ function cloudImage(sample: Return[], view: 'oblique' | 'top', width: number, he
 export async function createMissionReport(mission: Mission) {
   const report = mission.processing;
   if (!report) throw new Error('Processing has no result');
-  await document.fonts.ready;
+  await document.fonts.ready; await loadBrand();
   const first = page();
-  const { draw, rect, g } = first;
+  const { draw, rect, g, box } = first;
   const footer = (sheet: ReturnType<typeof page>, index: number) => {
-    sheet.rect(72, 1558, 1046, 2, '#dbe3db');
-    sheet.draw('بيانات تدريبية من FIELDLAB', 1118, 1608, 23, muted);
-    sheet.draw(String(index).padStart(2, '0'), 72, 1608, 23, muted, 'ltr');
+    sheet.rect(72, 1556, 1046, 3, ink);
+    sheet.draw('بيانات تدريبية من بُعد · SLAM', 1118, 1608, 23, muted);
+    sheet.draw(String(index).padStart(2, '0'), 72, 1608, 24, ink, 'ltr', false, 200, MONO);
   };
-  rect(0, 0, WIDTH, 280, ink);
-  rect(72, 60, 38, 8, accent);
-  draw('FIELDLAB / SLAM', 72, 121, 30, accent, 'ltr', true);
-  draw('تقرير مهمة الرفع', 1118, 129, 58, '#fff', 'rtl', true);
+  first.header('تقرير مهمة الرفع', 250);
   const projectDirection = /[\p{Script=Arabic}]/u.test(mission.project) ? 'rtl' : 'ltr';
-  draw(mission.project, projectDirection === 'rtl' ? 1118 : 72, 216, 36, '#fff', projectDirection, false, 1000);
+  draw(mission.project, 1118, 214, 30, ink, 'rtl', false, 820, projectDirection === 'ltr' ? MONO : SANS);
   const processed = report.processedAt ?? mission.usb?.copiedAt;
   const date = processed ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }).format(processed) : '—';
-  draw(report.accepted ? 'مقبول للتسليم' : 'تحتاج النتيجة إلى مراجعة', 1118, 350, 40, ink, 'rtl', true);
-  draw(date, 72, 346, 26, muted, 'ltr', false, 370);
+  const status = report.accepted ? 'مقبول للتسليم' : 'تحتاج النتيجة إلى مراجعة';
+  g.font = `700 34px ${SANS}`; const sw = g.measureText(status).width + 56;
+  box(1118 - sw, 292, sw, 70, report.accepted ? accent : amber);
+  draw(status, 1118 - 28, 340, 34, ink, 'rtl', true);
+  draw(date, 72, 338, 24, muted, 'ltr', false, 370, MONO);
   const meta = [
     ['الجهاز', mission.device.name, 'ltr'], ['الموقع', mission.world.name, 'rtl'],
-    ['وضع الرفع', mission.plan.method, 'ltr'], ['مصدر التسجيل', mission.usb?.label ?? 'مشروع محفوظ', mission.usb ? 'ltr' : 'rtl'],
+    ['وضع الرفع', mission.plan.method, 'ltr'], ['السيناريو', mission.world.scenarios.find((s) => s.id === mission.scenario)?.name ?? mission.scenario, 'rtl'],
     ['مدة التسجيل', fmtTime(mission.field.duration), 'ltr'], ['المسافة', `${mission.field.traj.distance.toFixed(2)} m`, 'ltr'],
   ] as const;
   meta.forEach(([label, value, dir], index) => {
     const x = index % 2 === 0 ? 606 : 72, y = 396 + Math.floor(index / 2) * 103;
-    rect(x,y,512,89,pale); draw(label,x+487,y+30,22,muted);
-    draw(value,dir === 'rtl' ? x+487 : x+24,y+67,27,ink,dir,true,464);
+    box(x,y,506,86,'#fff',4); draw(label,x+482,y+32,21,muted);
+    draw(value,dir === 'rtl' ? x+482 : x+24,y+68,26,ink,dir,true,460);
   });
-  draw('نتائج التحقق', 1118, 765, 34, ink, 'rtl', true);
+  draw('نتائج التحقق', 1118, 765, 34, ink, 'rtl', false, 1040, DISPLAY);
   const metrics = [
     ['النقاط الخام', count(mission.field.cloud.count)],
     ['بعد الفلترة', count(report.count)],
@@ -129,11 +149,11 @@ export async function createMissionReport(mission: Mission) {
   ];
   metrics.forEach(([label,value], index) => {
     const x = 72 + (3 - index) * 266;
-    rect(x,798,248,114,pale); draw(label,x+225,833,22,muted); draw(value,x+22,882,34,ink,'ltr',true,205);
+    box(x,792,242,120,index === 0 ? accent : '#fff'); draw(label,x+220,830,22,ink); draw(value,x+20,884,30,ink,'ltr',false,205,MONO);
   });
-  draw('مسار الرفع ونقاط المرجع', 1118, 982, 32, ink, 'rtl', true);
+  draw('مسار الرفع ونقاط المرجع', 1118, 978, 32, ink, 'rtl', false, 1040, DISPLAY);
   const map = document.createElement('canvas'); map.width = 1046; map.height = 425;
-  drawProcessingPreview(map, mission, bestPoses(mission), 0, 1, [], true); g.drawImage(map,72,1010);
+  drawProcessingPreview(map, mission, bestPoses(mission), 0, 1, [], true); rect(78,1016,1046,425,ink); g.drawImage(map,72,1010); g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(73.5,1011.5,1043,422);
   const mapLegend = mission.plan.method === 'RTK' ? 'المسار المعالج بالأخضر. الدائرة الزرقاء BASE-01 موقع المحطة المرجعية.'
     : mission.plan.method === 'GCP' ? 'المسار المعالج بالأخضر. تظهر نقطة التحقق باللون الأزرق عند تعيينها.'
       : 'المسار المعالج بالأخضر. المسار المخطط بخط متقطع.';
@@ -142,13 +162,11 @@ export async function createMissionReport(mission: Mission) {
 
   const pages = [first];
   const cloudSheet = page(); pages.push(cloudSheet);
-  cloudSheet.rect(0, 0, WIDTH, 166, ink);
-  cloudSheet.draw('FIELDLAB / SLAM', 72, 99, 27, accent, 'ltr', true);
-  cloudSheet.draw('سحابة النقاط المعالجة', 1118, 105, 42, '#fff', 'rtl', true);
+  cloudSheet.header('سحابة النقاط المعالجة');
   const printSample = previewReturns(mission, bestPoses(mission), report.options, 160_000);
   const oblique = cloudImage(printSample, 'oblique', 1046, 620), top = cloudImage(printSample, 'top', 1046, 560);
-  cloudSheet.draw('منظور مائل', 1118, 222, 28, ink, 'rtl', true); cloudSheet.g.drawImage(oblique.canvas, 72, 240);
-  cloudSheet.draw('مسقط علوي', 1118, 912, 28, ink, 'rtl', true); cloudSheet.g.drawImage(top.canvas, 72, 930);
+  cloudSheet.draw('منظور مائل', 1118, 230, 28, ink, 'rtl', true); cloudSheet.box(72, 244, 1046, 616, ink); cloudSheet.g.drawImage(oblique.canvas, 0, 0, 1046, 620, 75, 247, 1040, 610);
+  cloudSheet.draw('مسقط علوي', 1118, 912, 28, ink, 'rtl', true); cloudSheet.box(72, 926, 1046, 556, ink); cloudSheet.g.drawImage(top.canvas, 0, 0, 1046, 560, 75, 929, 1040, 550);
   const scaleNote = oblique.useRgb ? 'اللون: ألوان المشهد المسجّلة من CAMERA.'
     : `اللون: الارتفاع من ${oblique.lo.toFixed(1)} m (أزرق) إلى ${oblique.hi.toFixed(1)} m (أحمر).`;
   cloudSheet.draw(`${scaleNote} العرض عينة ${count(printSample.length)} نقطة من ${count(report.count)}.`, 1118, 1530, 22, muted);
@@ -156,9 +174,7 @@ export async function createMissionReport(mission: Mission) {
   footer(cloudSheet, 2);
   const newQualityPage = () => {
     const sheet = page(); pages.push(sheet);
-    sheet.rect(0,0,WIDTH,166,ink);
-    sheet.draw('FIELDLAB / SLAM',72,99,27,accent,'ltr',true);
-    sheet.draw('تفاصيل المعالجة والتحقق',1118,105,42,'#fff','rtl',true);
+    sheet.header('تفاصيل المعالجة والتحقق');
     footer(sheet, pages.length);
     return sheet;
   };
@@ -166,7 +182,7 @@ export async function createMissionReport(mission: Mission) {
   const space = (needed: number) => { if (y + needed > 1505) { quality = newQualityPage(); y = 225; } };
   const paragraph = (value: string) => {
     const words = value.split(/\s+/), lines: string[] = [];
-    quality.g.font = '27px "IBM Plex Sans Arabic", Arial, sans-serif';
+    quality.g.font = `400 27px ${SANS}`;
     let line = '';
     for (const word of words) {
       const next = line ? `${line} ${word}` : word;
@@ -181,16 +197,16 @@ export async function createMissionReport(mission: Mission) {
   paragraph('حدود التسليم: خطأ Check أقل من 10 مم، وخطأ السطح أقل من 15 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
   if (mission.plan.method === 'RTK' && mission.plan.base) {
     const base = mission.plan.base;
-    y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',true); y += 53;
+    y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 53;
     quality.draw(`E ${base.e.toFixed(3)}   N ${base.n.toFixed(3)}   H ${base.h.toFixed(3)} m`,72,y,28,ink,'ltr'); y += 49;
     quality.draw(`${BASE_RADIO.frequency} MHz / ${BASE_RADIO.protocol} / Fixed epochs ${mission.field.gnssFix.length}`,72,y,26,muted,'ltr'); y += 49;
   }
   if (mission.plan.method === 'GCP') {
-    y += 34; quality.draw('علامات الربط والتحقق',1118,y,33,ink,'rtl',true); y += 56;
+    y += 34; quality.draw('علامات الربط والتحقق',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 56;
     for (const mark of mission.plan.gcps) {
       space(72);
       const reference = controlReference(mark), role = mission.office.gcpRole[mark.id], found = mission.field.obs.findIndex(o => o.id === mark.id);
-      quality.rect(72,y-35,1046,58,pale);
+      quality.box(72,y-38,1040,60,'#fff',4);
       quality.draw(mark.id,94,y,25,ink,'ltr',true,140);
       quality.draw(`E ${reference.e.toFixed(3)}   N ${reference.n.toFixed(3)}   H ${reference.h.toFixed(3)}`,250,y,24,ink,'ltr',false,520);
       let status = found < 0 ? 'لم تُرصد' : role === 'check' ? 'تحقق مستقل' : role === 'control' ? 'ربط' : 'غير مستخدمة';
@@ -202,7 +218,7 @@ export async function createMissionReport(mission: Mission) {
     }
   }
   if (report.issues.length) {
-    space(106); y += 42; quality.draw('الملاحظات قبل التسليم',1118,y,33,ink,'rtl',true); y += 54;
+    space(106); y += 42; quality.draw('الملاحظات قبل التسليم',1118,y,33,ink,'rtl',false,1040,DISPLAY); y += 54;
     report.issues.map(issueOf).forEach((issue, index) => { paragraph(`${index + 1}. ${issue.text}`); y += 13; });
   }
   const bytes = await Promise.all(pages.map(async ({ canvas }) => {

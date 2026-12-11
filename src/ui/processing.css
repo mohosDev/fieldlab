@@ -12,7 +12,7 @@
 .processing-heading h2 { margin: 3px 0; font-size: clamp(26px, 3vw, 43px); line-height: 1.28; }
 .processing-kicker { margin: 0; font-size: 12px; font-weight: 700; color: #556c5d; letter-spacing: .035em; }
 .processing-project { margin: 7px 0 0; color: #506257; overflow-wrap: anywhere; line-height: 1.55; }
-.processing-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(290px,355px); gap: 20px; align-items: start; }
+.processing-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(300px,380px); gap: 20px; align-items: start; }
 .processing-visual, .processing-sidebar {
   min-width: 0; background: #fff; border: 1px solid #d6dfd6; border-radius: 18px; overflow: hidden;
 }
@@ -84,7 +84,7 @@ li[data-state=active] .processing-stage-number { color: #233d13; background: #c9
 .phone .base-phone-feedback[data-state=mismatch] { color: #912f32; }
 @media (max-width: 850px) { .processing-layout { grid-template-columns: minmax(0,1fr); } .processing-viewport { height: clamp(245px, 39vh, 400px); } }
 @media (max-width: 470px) { .processing-heading { align-items: start; } .processing-heading .btn { padding: 6px 8px; white-space: nowrap; } .processing-sidebar, .processing-visual-head, .processing-visual-foot { padding: 12px; } }
-.processing-delivery #processOpenPreview, .processing-delivery #transferLas, .las-lock { grid-column: 1 / -1; }
+.processing-delivery { grid-template-columns: 1fr; }
 .las-lock { margin: -2px 0 2px; padding: 8px 10px; border-radius: 8px; background: #fbf0df; color: #664524; font-size: 12.5px; line-height: 1.55; }
 .processing-result li { margin-bottom: 6px; }
 .processing-result .issue-fix { display: block; margin-top: 4px; min-height: 30px; padding: 4px 10px; font-size: 12px; }

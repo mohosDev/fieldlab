@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FIELDLAB · محاكي المسح الميداني</title>
+  <title>بُعد | BU'D</title>
+  <link rel="icon" type="image/svg+xml" href="branding/bud/bud-icon.svg" />
   <meta name="claude:search" content="A browser simulator for training field surveyors on handheld SLAM laser scanning. You prepare the device, plan a route and control points, walk a 3D site while the point cloud builds, then process and get scored. Arabic interface with a bold, flat neo-brutal style.">
   <link rel="stylesheet" href="/src/ui/brand.css" /><link rel="stylesheet" href="/src/ui/capture-reference.css" /><link rel="stylesheet" href="/src/ui/responsive.css" /><link rel="stylesheet" href="/src/ui/processing.css" /><link rel="stylesheet" href="/src/ui/identity.css" />
 </head>
@@ -16,17 +17,22 @@
   <!-- Static menu backdrop (replaces the moving 3D orbit behind menus) -->
   <div id="backdrop" class="backdrop"></div>
 
-  <section id="languageGate" class="entry-gate"><div><p class="eyebrow">FIELDLAB</p><h1>اختر اللغة · Select language · 选择语言</h1><div class="language-options"><button class="btn" data-language="ar">العربية</button><button class="btn" data-language="en">English</button><button class="btn" data-language="zh">简体中文</button></div></div></section>
-  <section id="bootGate" class="entry-gate boot-gate" hidden><div><div class="boot-mark">F<span>·</span></div><h1>FIELDLAB</h1><p id="bootLabel">جارٍ تجهيز المحاكي</p><div class="boot-progress"><i></i></div><button id="skipBoot" class="linkbtn">تخطي</button></div></section>
+  <section id="languageGate" class="entry-gate"><div><img class="gate-logo" src="branding/bud/bud-primary.svg" alt="بُعد" width="220" height="174" /><h1>اختر اللغة · Select language · 选择语言</h1><div class="language-options"><button class="btn" data-language="ar">العربية</button><button class="btn" data-language="en">English</button><button class="btn" data-language="zh">简体中文</button></div></div></section>
+  <section id="bootGate" class="entry-gate boot-gate" hidden><div><svg class="boot-logo" viewBox="0 0 820 650" role="img" aria-label="بُعد"><g transform="translate(-360 -20)">
+<path class="bl-back" pathLength="1" d="M418 505V264L1020 58V135" fill="none" stroke="#B8F03C" stroke-width="19" stroke-linejoin="miter"/>
+<path class="bl-front" pathLength="1" d="M488 530V318L1118 103V382" fill="none" stroke="#0B0B0B" stroke-width="17" stroke-linejoin="miter"/>
+<path class="bl-word" fill="#0B0B0B" fill-rule="evenodd" d="M516 484L647 459V403L552 420V360L664 340L711 378V449L782 434L751 398V372L801 321L899 301L947 338V365L906 403L1018 380V303L1084 280V422L516 535ZM810 366L884 352L849 395Z"/>
+<path class="bl-dot" fill="#0B0B0B" d="M958 482L1020 469V522L958 536Z"/>
+<path class="bl-damma" fill="#0B0B0B" d="M985 256V279L1034 256Q1064 241 1055 218Q1049 196 1032 201Q1017 204 1008 220L1021 235Z"/>
+</g><g class="bl-latin" fill="#0B0B0B"><path transform="translate(331.220 595) scale(0.06 -0.06)" d="M77 0V698H416Q502 698 551.0 649.0Q600 600 600 519Q600 466 582.5 433.5Q565 401 535.5 386.0Q506 371 470 369V363Q495 363 522.0 354.0Q549 345 573.0 326.0Q597 307 612.0 275.5Q627 244 627 199Q627 144 603.5 99.0Q580 54 539.5 27.0Q499 0 447 0ZM229 288V128H404Q424 128 438.5 135.5Q453 143 461.0 157.0Q469 171 469 191V225Q469 245 461.0 259.0Q453 273 438.5 280.5Q424 288 404 288ZM229 570V412H380Q400 412 414.5 419.5Q429 427 436.5 441.5Q444 456 444 476V506Q444 526 436.5 540.5Q429 555 414.5 562.5Q400 570 380 570Z"/><path transform="translate(377.240 595) scale(0.06 -0.06)" d="M73 698H221V270Q221 221 233.5 188.5Q246 156 274.0 139.5Q302 123 347 123Q392 123 419.5 139.5Q447 156 460.0 188.5Q473 221 473 270V698H621V286Q621 183 594.0 117.0Q567 51 507.0 19.5Q447 -12 347 -12Q247 -12 187.0 19.5Q127 51 100.0 117.0Q73 183 73 286Z"/><path transform="translate(424.880 595) scale(0.06 -0.06)" d="M200 414H68V740H200Z"/><path transform="translate(446.960 595) scale(0.06 -0.06)" d="M77 0V698H340Q433 698 502.0 659.0Q571 620 609.0 542.5Q647 465 647 349Q647 233 609.0 155.5Q571 78 502.0 39.0Q433 0 340 0ZM229 135H340Q385 135 418.0 152.0Q451 169 468.5 204.5Q486 240 486 295V403Q486 459 468.5 494.0Q451 529 418.0 546.0Q385 563 340 563H229Z"/></g></svg><p id="bootLabel">جارٍ تجهيز المحاكي</p></div></section>
   <dialog id="pauseDialog" class="card pad"><h2 id="pauseTitle">المحاكاة متوقفة مؤقتًا</h2><p id="pauseInfo">الحركة والتسجيل والعدّادات متوقفة.</p><div class="row"><button id="resumeMission" class="btn primary">استكمال</button><button id="saveExitMission" class="btn">حفظ وخروج</button></div><p id="saveError" role="status"></p></dialog>
   <dialog id="projectDialog" class="card pad"><h2>مشاريعي</h2><div id="projectList"></div><button id="projectTrash" class="btn">سلة المشاريع</button><p id="projectStatus" role="status"></p><button id="closeProjects" class="btn">رجوع</button></dialog>
   <!-- 0. Launcher -->
   <section id="s-launcher" class="screen launcher">
     <div class="launchcol">
       <div class="brandblock">
-        <p class="eyebrow">FIELDLAB · v0.3</p>
-        <h1>محاكي<br /><span class="mark">المسح الميداني</span></h1>
-        <p class="lede">من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
+        <img class="bud-logo" src="branding/bud/bud-primary.svg" alt="بُعد" width="360" height="285" />
+        <p class="lede">محاكي المسح الميداني: من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
       </div>
       <div class="menu">
         <button class="btn primary big" data-go="devices">مشروع جديد</button>
@@ -36,10 +42,6 @@
         <button class="btn big" data-go="about">عن البرنامج</button>
       </div>
     </div>
-    <aside class="host card">
-      <img src="/img/hosam.png" alt="م. محمد حسام" />
-      <div><b>م. محمد حسام</b><p>أهلًا بيك. هنتعلم المسح الميداني خطوة بخطوة، من أول ما تمسك الجهاز لحد ما تسلّم الداتا.</p></div>
-    </aside>
     <button id="soundToggle" class="btn soundbtn" title="الصوت">🔊</button>
   </section>
 
@@ -229,7 +231,7 @@
   <section id="s-transfer" class="screen processing-page" hidden>
     <div class="processing-workspace">
       <header class="processing-heading">
-        <div><p class="processing-kicker">FIELDLAB / SLAM</p><h2>معالجة بيانات الرفع</h2><p id="processProject" class="processing-project"></p></div>
+        <div><p class="processing-kicker">SLAM · Q15</p><h2>معالجة بيانات الرفع</h2><p id="processProject" class="processing-project"></p></div>
         <button class="btn" data-go="launcher">القائمة الرئيسية</button>
       </header>
       <div class="processing-layout">
@@ -244,7 +246,6 @@
           <div class="processing-visual-foot"><p id="processStageNote"></p><span id="processElapsed" dir="ltr"></span></div>
         </main>
         <aside class="processing-sidebar">
-          <div class="processing-source"><span>مصدر التسجيل</span><strong id="processSource"></strong></div>
           <div id="processSetup">
             <section id="processControl" class="process-control" hidden>
               <h3>ربط الإحداثيات والتحقق</h3>
@@ -268,9 +269,9 @@
           </section>
           <div id="processResult" class="processing-result" aria-live="polite"></div>
           <div id="processDelivery" class="processing-delivery" hidden>
-            <button id="processOpenPreview" class="btn primary">فتح عارض سحابة النقاط</button>
-            <button id="transferLas" class="btn primary">تنزيل LAS</button>
-            <p id="lasLock" class="las-lock" role="status" hidden></p>
+            <button id="toAssessment" class="btn primary">التقييم النهائي</button>
+            <button id="processOpenPreview" class="btn">فتح عارض سحابة النقاط</button>
+            <button id="transferLas" class="btn">تنزيل LAS</button>
             <button id="missionReportPdf" class="btn">تنزيل تقرير PDF</button>
             <button id="processReconfigure" class="btn">إعادة ضبط المعالجة</button>
             <button id="resurvey" class="btn">إعادة الرفع</button>
@@ -347,9 +348,9 @@
   </section>
   <section id="s-about" class="screen page center" hidden>
     <div class="card pad narrow">
-      <h2>عن FIELDLAB</h2>
+      <h2>عن بُعد</h2>
       <p>منصة تدريب على المسح الميداني: SLAM الأول، وبعده TLS والدرون والتوتال ستيشن والـ GNSS.</p>
-      <p class="tip">الخامات: Poly Haven (CC0). الخطوط: IBM Plex (OFL). المحرك: Three.js (MIT).</p>
+      <p class="tip">الخامات: Poly Haven (CC0). الخطوط: ثمانية Sans وOi وIBM Plex. المحرك: Three.js (MIT).</p>
       <button class="btn" data-go="launcher">رجوع</button>
     </div>
   </section>

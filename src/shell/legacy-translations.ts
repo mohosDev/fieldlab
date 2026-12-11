@@ -1365,9 +1365,9 @@ export const legacyTranslations: string[][] = [
     "开发者与联系"
   ],
   [
-    "أطوّر FIELDLAB لتسهيل تعلّم المسح الليزري، من فهم التقنية وتخطيط المهمة إلى التدريب على تشغيل الجهاز وجمع البيانات.",
-    "I develop FIELDLAB to make laser scanning easier to learn, from understanding the technology and planning a mission to practising device operation and data collection.",
-    "我开发 FIELDLAB，旨在让激光扫描更易于学习，涵盖技术原理、任务规划、设备操作练习和数据采集。"
+    "أطوّر بُعد لتسهيل تعلّم المسح الليزري، من فهم التقنية وتخطيط المهمة إلى التدريب على تشغيل الجهاز وجمع البيانات.",
+    "I develop BU'D to make laser scanning easier to learn, from understanding the technology and planning a mission to practising device operation and data collection.",
+    "我开发 BU'D，旨在让激光扫描更易于学习，涵盖技术原理、任务规划、设备操作练习和数据采集。"
   ],
   [
     "للاستفسارات والملاحظات المتعلقة بالمنصة، تواصل معي مباشرة.",

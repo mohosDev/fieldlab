@@ -11,7 +11,7 @@ export function download(data: BlobPart, filename: string, type: string) {
 }
 export function missionLas(mission: Mission) {
   const result = mission.processing;
-  if (!result?.accepted) return;
+  if (!result) return; // delivery is never locked: the result panel lists what to fix, the trainee decides
   const cloud = mission.field.cloud, poses = bestPoses(mission);
   const e = new Float64Array(result.count), n = new Float64Array(result.count), h = new Float64Array(result.count);
   const intensity = new Float32Array(result.count);

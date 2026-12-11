@@ -29,7 +29,6 @@ export function enterProcessing(ctx: Ctx) {
   let lastCanvasPaint = 0;
 
   $('processProject').textContent = `${mission.project} · ${mission.world.name} · ${mission.plan.method}`;
-  $('processSource').textContent = `${mission.usb?.label ?? 'تسجيل محفوظ'} · ${number(cloud.count)} نقطة خام`;
   $('processControl').hidden = !isGcp;
   const originalCheck = mission.plan.checkPointId ?? mission.plan.gcps.find(point => mission.office.gcpRole[point.id] === 'check')?.id;
   picker.replaceChildren(new Option('اختر نقطة مرصودة', ''), ...mission.plan.gcps.map(point => {
@@ -117,7 +116,6 @@ export function enterProcessing(ctx: Ctx) {
     $('processDelivery').hidden = !report || running || editing;
     $('processOpenPreview').hidden = !report || running || editing;
     $<HTMLButtonElement>('runProcessing').disabled = running || !cloud.count;
-    $<HTMLButtonElement>('transferLas').disabled = !report?.accepted;
     $<HTMLButtonElement>('s-transfer').querySelector<HTMLButtonElement>('[data-go]')!.disabled = running;
     result.replaceChildren();
     if (!report || running || editing) return;
@@ -142,9 +140,6 @@ export function enterProcessing(ctx: Ctx) {
       });
       result.append(list);
     }
-    const lock = $('lasLock'), first = report.issues[0] && issueOf(report.issues[0]);
-    lock.hidden = report.accepted;
-    lock.textContent = first ? `LAS مقفول: ${first.text}${report.issues.length > 1 ? ` (+${report.issues.length - 1} أسباب أخرى بالأعلى)` : ''}` : '';
   }
 
   async function runStage(index: number, task: () => void, duration = STEP_MS) {
@@ -172,6 +167,7 @@ export function enterProcessing(ctx: Ctx) {
   };
   $('processOpenPreview').onclick = () => openCloudViewer(ctx);
   $('transferLas').onclick = () => downloadMissionLas(mission);
+  $('toAssessment').onclick = () => ctx.go('report');
   $('missionReportPdf').onclick = async () => {
     const button = $<HTMLButtonElement>('missionReportPdf'); button.disabled = true;
     try {

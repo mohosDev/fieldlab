@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -110 820 820" role="img" aria-labelledby="title desc"><title id="title">بُعد | BU'D</title><desc id="desc">Two perspective planes frame an angular Arabic wordmark, expressing spatial depth.</desc><rect x="0" y="-110" width="820" height="820" fill="#B8F03C"/><g transform="translate(-360 -20)">
+<path d="M418 505V264L1020 58V135" fill="none" stroke="#FFFFFF" stroke-width="19" stroke-linejoin="miter"/>
+<path d="M488 530V318L1118 103V382" fill="none" stroke="#0B0B0B" stroke-width="17" stroke-linejoin="miter"/>
+<path fill="#0B0B0B" fill-rule="evenodd" d="M516 484L647 459V403L552 420V360L664 340L711 378V449L782 434L751 398V372L801 321L899 301L947 338V365L906 403L1018 380V303L1084 280V422L516 535ZM810 366L884 352L849 395Z"/>
+<path fill="#0B0B0B" d="M958 482L1020 469V522L958 536Z"/>
+<path fill="#0B0B0B" d="M985 256V279L1034 256Q1064 241 1055 218Q1049 196 1032 201Q1017 204 1008 220L1021 235Z"/>
+</g></svg>

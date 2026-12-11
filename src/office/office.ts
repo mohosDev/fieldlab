@@ -291,7 +291,7 @@ export function enterOffice(ctx: Ctx) {
     const rows = bestPoses(m).map((p) => { const q = fit ? apply(fit, p) : { e: p.x, n: -p.z, h: p.y }; return `${p.t.toFixed(2)},${q.e.toFixed(3)},${q.n.toFixed(3)},${q.h.toFixed(3)},${(p.yaw * 180 / Math.PI).toFixed(2)}`; });
     download(['time,E,N,H,heading_deg', ...rows].join('\n'), `${safeName}_trajectory.csv`, 'text/csv');
   };
-  $('toReport').onclick = () => { if (m.device.id === 'slam' && !m.processing?.accepted) { ctx.toast('أكمل فحص الجودة قبل تسليم المهمة.'); return; } orbit?.dispose(); orbit = null; ctx.go('report'); };
+  $('toReport').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('report'); };
   (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click(), runAdj: () => $('runAdj').click(), volumeAt: (x: number, y: number, z: number) => volumeAt(new THREE.Vector3(x, y, z)), section: (h: number) => { secH = h; return slice().length; }, role: (id: string, r: 'control' | 'check' | 'off') => { m.office.gcpRole[id] = r; m.office.fit = null; } };
 }
 
