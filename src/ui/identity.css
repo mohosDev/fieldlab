@@ -385,3 +385,10 @@ html[dir=ltr] .score-bars li i::after { transform-origin: left; }
   .report-head { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
   .report-card .score { font-size: 64px; }
 }
+
+/* Device screen: it is the Q15's own display, so it stays dark (the card rule was turning it white
+   while its labels stayed light). */
+.card.devscreen { background: var(--ink); color: var(--canvas); border-color: var(--ink); box-shadow: 4px 4px 0 var(--lime); }
+.card.devscreen dt { color: rgba(245, 245, 239, .62); }
+.card.devscreen dd { color: var(--canvas); }
+.card.devscreen :is(h3, p, span) { color: inherit; }

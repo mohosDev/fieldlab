@@ -41,9 +41,46 @@ export function baseStation(base: TrainingBase, groundAt: (x: number, z: number)
       if (material.map) material.color.set(0xffffff);
       mesh.castShadow = true;
     });
+    relaxArms(gltf.scene);
     droid.add(gltf.scene);
   }, undefined, () => {
     // shortcut: without the model the station still shows; the droid is decoration only.
   });
   return group;
+}
+
+/**
+ * The droid ships in a T-pose with no skeleton, and each mesh mixes both arms with the torso,
+ * so the arms are lowered by rotating vertices about the shoulders. Weight ramps in across the
+ * shoulder so the hoodie seam doesn't tear. Model units are metres, feet at y=0.
+ */
+function relaxArms(root: THREE.Object3D) {
+  const SHOULDER_X = 0.19, SHOULDER_Y = 1.40, ANGLE = THREE.MathUtils.degToRad(50);
+  const ramp = (x: number) => THREE.MathUtils.smoothstep(x, SHOULDER_X - 0.03, SHOULDER_X + 0.07);
+  root.updateMatrixWorld(true);
+  root.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const geometry = mesh.geometry.clone();
+    geometry.applyMatrix4(mesh.matrixWorld); // bake into root space so every mesh shares one frame
+    mesh.geometry = geometry;
+    mesh.position.set(0, 0, 0); mesh.quaternion.identity(); mesh.scale.set(1, 1, 1);
+    if (mesh.parent !== root) root.attach(mesh);
+    const position = geometry.attributes.position as THREE.BufferAttribute;
+    const normal = geometry.attributes.normal as THREE.BufferAttribute | undefined;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i);
+      if (y < 0.9) continue;
+      const w = ramp(Math.abs(x));
+      if (!w) continue;
+      const side = Math.sign(x), a = -side * ANGLE * w;
+      const px = side * SHOULDER_X, dx = x - px, dy = y - SHOULDER_Y;
+      const c = Math.cos(a), s = Math.sin(a);
+      position.setXY(i, px + dx * c - dy * s, SHOULDER_Y + dx * s + dy * c);
+      if (normal) { const nx = normal.getX(i), ny = normal.getY(i); normal.setXY(i, nx * c - ny * s, nx * s + ny * c); }
+    }
+    position.needsUpdate = true;
+    if (normal) normal.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  });
 }
