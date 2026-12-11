@@ -23,8 +23,8 @@ A browser simulator (Vite + TypeScript strict + Three.js + three-mesh-bvh, LiDAR
   - Before publishing: delete `<out>/fonts`, strip `@font-face{…}` from `<out>/assets/*.css`, and add a Google Fonts `<link>` for IBM Plex Sans Arabic / Sans / Mono to `<out>/index.html`. The artifact sandbox blocks downloads, so the LAS/PLY/DXF/CSV buttons only work on localhost.
 
 ## How to verify (do this, don't guess)
-- `npx tsc --noEmit && npm test` (30 tests).
-- In the browser on `npm run dev`, open the console and run `await __go(__runs.villaIn)` for a full scripted run: door, stairs, upper floor, GCPs, office, adjustment, report.
+- `npx tsc --noEmit && npm test` (41 tests).
+- In the browser on `npm run dev`, run `await __go(__runs.gcpFull)` (or `rtkFull`, `localFull`; `gcp`/`rtk`/`local` skip the ground floor and must be rejected) for a full Q15 run: door before Start, outside loop + ground floor, GCP observe/Grab, USB copy, processing (30 s stages skipped). Returns accepted / surface mm / check mm / issues. Don't edit `src/` while a run is going: Vite reloads the page.
   - The driver is `src/dev/drive.ts` and loads only on the dev server. Hooks: `window.__fieldlab` (ctx), `__field` (walk/grab/stop…), `__office` (runOpt/runFit/runAdj/role/volumeAt/section).
   - If the tab is hidden, rAF stops, so the driver pumps `ctx.frame(0.1)` itself.
 - Recent results (GCP method, accuracy / score):
@@ -39,6 +39,12 @@ A browser simulator (Vite + TypeScript strict + Three.js + three-mesh-bvh, LiDAR
   | Tunnel | 11.2 cm | 77 |
 
   Pile volumes on the construction site came within 1–11% of truth.
+
+## Q15 round (2026-12-11)
+- Device is Q15 (integrated power): MASTER boots the sensors, CAMERA is a separate button, GNSS is a third button in RTK only (`power('gnss')` = receiver power; corrections need GNSS on + Base APP radio matched; GNSS/MASTER off drops corrections and Fixed at once).
+- Acceptance (`src/office/processing.ts`): Check RMS < 10 mm, Surface RMS < 15 mm (`SURFACE_LIMIT_M`; 10 mm rejected correct runs at random), ≥3 Control covering `hullMin` of the site, loop, required areas, no door changes while recording. Each issue carries `fix: 'setup' | 'resurvey'` and the delivery panel shows it next to the locked LAS button.
+- RTK base: `src/field/base-station.ts` (tripod + team droid `public/models/base-droid.glb`, decimated from `Materials/3D Models/Skinny+Droid.fbx`). Heavy source assets live in `Materials/` (git-ignored).
+- Artifacts can't carry the GLB/wasm models (binary files are not published), so 3D device/phone/droid only show on localhost.
 
 ## SLAM model, in short
 - **Device** (`slam-device.ts`):
