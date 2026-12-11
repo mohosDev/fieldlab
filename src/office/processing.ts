@@ -22,6 +22,9 @@ export interface ProcessingIssue { text: string; fix: 'setup' | 'resurvey' }
 // Projects saved before issues carried a fix are plain strings.
 export const issueOf = (issue: string | ProcessingIssue): ProcessingIssue => typeof issue === 'string' ? { text: issue, fix: 'resurvey' } : issue;
 export const ACCEPTANCE_M = .01;
+// Surface RMS of correct villa runs lands at 8–11 mm (median point 6 mm, p90 17 mm), so a 10 mm limit
+// rejected good work at random. 15 mm still fails a run without loop closure or with fast walking.
+export const SURFACE_LIMIT_M = .015;
 export const controlReference = (point: Mission['plan']['gcps'][number]) => point.reference ?? toCrs(point);
 
 export function retained(mission: Mission, index: number, options: ProcessingOptions) {
@@ -120,7 +123,7 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
   if (field.fastSteps > 0) need('المشي كان أسرع من حد التسجيل في بعض الأجزاء.');
   if (field.envChanges > 0) need('تم فتح أو إغلاق باب أثناء التسجيل. جهّز الأبواب قبل Start.');
   if (count < 1000) need(`عدد النقاط بعد الفلترة ${count.toLocaleString('en-US')}، والمطلوب 1,000 على الأقل.`, options.weak || options.moving ? 'setup' : 'resurvey');
-  if (surfaceRms === null || surfaceRms >= ACCEPTANCE_M) need(surfaceRms === null ? 'خطأ السطح لم يُحسب.' : `خطأ السطح ${(surfaceRms * 1000).toFixed(1)} mm، والحد أقل من 10 mm.`, options.moving ? 'resurvey' : 'setup');
+  if (surfaceRms === null || surfaceRms >= SURFACE_LIMIT_M) need(surfaceRms === null ? 'خطأ السطح لم يُحسب.' : `خطأ السطح ${(surfaceRms * 1000).toFixed(1)} mm، والحد أقل من ${SURFACE_LIMIT_M * 1000} mm.`, options.moving ? 'resurvey' : 'setup');
 
   let rms: number | null = null;
   if (plan.method === 'GCP') {
@@ -129,8 +132,9 @@ export function assessProcessing(mission: Mission, poses: Pose[], options: Proce
     const checks = field.obs.map((observation, index) => ({ observation, index }))
       .filter(({ observation }) => office.gcpRole[observation.id] === 'check' && poses[observation.pose]
         && plan.gcps.some(point => point.id === observation.id));
-    if (controls.length < 3 || hullCoverage(controls, world.area) < world.hullMin)
-      need(controls.length < 3 ? `نقاط Control المرصودة ${controls.length}، والمطلوب 3 على الأقل.` : 'نقاط Control متجمعة في جزء من الموقع. وزّعها حول منطقة العمل.', observed.size > controls.length + 1 ? 'setup' : 'resurvey');
+    const spread = hullCoverage(controls, world.area);
+    if (controls.length < 3 || spread < world.hullMin)
+      need(controls.length < 3 ? `نقاط Control المرصودة ${controls.length}، والمطلوب 3 على الأقل.` : `نقاط Control تغطي ${Math.round(spread * 100)}% من مساحة الموقع، والمطلوب ${Math.round(world.hullMin * 100)}%. وزّعها على أطراف منطقة العمل.`, observed.size > controls.length + 1 ? 'setup' : 'resurvey');
     if (!checks.length) need(observed.size > controls.length ? 'لم تُختر نقطة Check من النقاط المرصودة.' : 'لم تُرصد نقطة Check مستقلة.', observed.size > controls.length ? 'setup' : 'resurvey');
     if (checks.length && office.fit) {
       const sum = checks.reduce((total, { observation, index }) => {

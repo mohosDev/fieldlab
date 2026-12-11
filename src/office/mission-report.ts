@@ -125,7 +125,7 @@ export async function createMissionReport(mission: Mission) {
     ['النقاط الخام', count(mission.field.cloud.count)],
     ['بعد الفلترة', count(report.count)],
     ['خطأ السطح', millimetres(report.surfaceRms)],
-    [...(mission.plan.method === 'GCP' ? ['خطأ التحقق', millimetres(report.rms)] : ['حد الدقة التدريبي', '< 10 mm'])],
+    [...(mission.plan.method === 'GCP' ? ['خطأ التحقق', millimetres(report.rms)] : ['حد خطأ السطح', '< 15 mm'])],
   ];
   metrics.forEach(([label,value], index) => {
     const x = 72 + (3 - index) * 266;
@@ -178,7 +178,7 @@ export async function createMissionReport(mission: Mission) {
   };
   paragraph(`الفلاتر: الأجسام المتحركة ${report.options.moving ? 'مفعّل' : 'متوقف'}، الارتدادات الضعيفة ${report.options.weak ? 'مفعّل' : 'متوقف'}، ألوان المشهد ${report.options.rgb ? 'مفعّلة' : 'متوقفة'}.`);
   paragraph(`Threshold: الارتدادات الأضعف من شدة 0.08 تُستبعد عند تفعيل فلتر الارتدادات الضعيفة. النقاط الخام ${count(mission.field.cloud.count)}، بعد الفلترة ${count(report.count)}، وخطأ السطح ${millimetres(report.surfaceRms)}.`);
-  paragraph('حد التحقق أقل من 10 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
+  paragraph('حدود التسليم: خطأ Check أقل من 10 مم، وخطأ السطح أقل من 15 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
   if (mission.plan.method === 'RTK' && mission.plan.base) {
     const base = mission.plan.base;
     y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',true); y += 53;

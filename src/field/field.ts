@@ -476,6 +476,7 @@ export function enterField(ctx: Ctx) {
     const steps = [
       ['تشغيل MASTER وانتظار الجاهزية', dev.sensorReady],
       ['تشغيل CAMERA من زر الجهاز', dev.camera],
+      ...(m.plan.method === 'RTK' ? [['تشغيل GNSS من زر الجهاز', dev.config.gnss] as const, ['ضبط Base APP وانتظار Fixed', dev.rtk.fix === 4 || dev.projects.length > 0] as const] : []),
       ['الاتصال بشبكة الجهاز من Wi-Fi', dev.wifi],
       ['فتح المتصفح وعنوان الجهاز', browserConnected && dev.wifi],
       ['وضع الجهاز على الأرض وتهيئته من System', dev.initialized],

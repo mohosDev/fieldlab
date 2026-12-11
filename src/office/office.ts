@@ -12,7 +12,7 @@ import { writePly, writeDxfPoints } from '../core/formats/ply-dxf';
 import { PILES, pileVolume } from '../world/site';
 import { rng, gauss } from '../core/physics';
 import { gcpMeasured } from '../core/slam/control-observation';
-import { ACCEPTANCE_M, controlReference, retained } from './processing';
+import { ACCEPTANCE_M, SURFACE_LIMIT_M, controlReference, retained } from './processing';
 import { sfx } from '../ui/audio';
 import { inArea, type Area } from '../devices/catalog';
 
@@ -350,7 +350,7 @@ export function scoreMission(m: Mission): Score {
   const target = m.world.target, accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (target + 0.12 - a) / 0.12))); // full marks ≤ target, zero 12 cm worse
   if (m.processing) {
     accuracy = method === 'GCP' ? m.processing.rms : m.processing.surfaceRms;
-    parts.push({ name: method === 'GCP' ? 'دقة Check' : 'دقة السطح', got: accuracy !== null && accuracy < ACCEPTANCE_M ? 40 : 0, max: 40 });
+    parts.push({ name: method === 'GCP' ? 'دقة Check' : 'دقة السطح', got: accuracy !== null && accuracy < (method === 'GCP' ? ACCEPTANCE_M : SURFACE_LIMIT_M) ? 40 : 0, max: 40 });
     if (m.processing.surfaceRms !== null) notes.push(`Surface RMS = ${(m.processing.surfaceRms * 1000).toFixed(1)} مم.`);
   } else if (m.office.fit) {
     const poses = bestPoses(m);
