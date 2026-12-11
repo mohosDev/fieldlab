@@ -1,8 +1,10 @@
+import { MT60, Q15_HEADS, type LidarHead } from '../core/slam/lidar-pattern';
 import { DEV } from '../app/channel';
 
 // Training categories. Each brings its sensor spec, the environments it works in, and its worlds.
 // shortcut: SLAM Scanner numbers are representative of handheld spinning-LiDAR units, not one product's datasheet.
 export interface SlamSpec {
+  heads?: LidarHead[]; hFov?: number; nominalPointRate?: number;
   channels: number; vFov: [number, number]; azSamples: number; sweepHz: number;
   minRange: number; maxRange: number; rangeNoiseM: number;
   batteryMin: number; storageGB: number; mbPerMin: number; poleHeight: number;
@@ -20,9 +22,9 @@ const L = '#B8F03C', P = '#fff';
 
 export const DEVICES: Device[] = [
   {
-    id: 'slam', name: 'SLAM Scanner', family: 'SLAM · محمول', img: 'img/cat/slam.png', available: true, envs: ['indoor', 'outdoor'],
-    blurb: 'رفع وإنت ماشي، باليد أو على الظهر. الجهاز بيبني الخريطة ويحدد مكانه في نفس الوقت.',
-    slam: { channels: 16, vFov: [-55, 85], azSamples: 240, sweepHz: 5, minRange: 0.5, maxRange: 70, rangeNoiseM: 0.012, batteryMin: 90, storageGB: 256, mbPerMin: 180, poleHeight: 1.25 },
+    id: 'slam', name: 'Q15 · SLAM Scanner', family: 'SLAM · محمول', img: 'img/q15.png', available: true, envs: ['indoor', 'outdoor'],
+    blurb: 'جهاز Q15 قطعة واحدة، للمسح باليد أثناء المشي. الجهاز بيبني الخريطة ويحدد مكانه في نفس الوقت.',
+    slam: { heads: Q15_HEADS, hFov: MT60.horizontalFovDeg, nominalPointRate: 4 * MT60.pointsPerSecond, channels: 12, vFov: [-30, 30], azSamples: 80, sweepHz: 5, minRange: 0.5, maxRange: MT60.rangeMetres, rangeNoiseM: MT60.precisionMetres, batteryMin: 90, storageGB: 256, mbPerMin: 180, poleHeight: 1.25 },
   },
   { id: 'tls', name: 'Fixed Laser Scanner', family: 'TLS · ثابت', img: 'img/cat/tls.png', available: false, envs: ['indoor', 'outdoor'], blurb: 'وقفات على ترايبود، وتداخل بين الوقفات، وربط. أعلى دقة وكثافة.' },
   {
@@ -75,7 +77,7 @@ const WORLDS: Record<string, WorldInfo> = Object.fromEntries(([
         { name: 'الدور الأرضي من جوه', rect: [-5.8, 5.8, -4.3, 4.3], y: [-1, 2.6], required: true },
         { name: 'الدور التاني (السلم)', rect: [-5.8, 5.8, -4.3, 4.3], y: [3.5, 6], required: false },
       ],
-      goals: ['رفع كامل للمبنى من بره والدور الأرضي من جوه. الدور التاني من السلم ميزة إضافية.', 'دقة نهائية بعد الربط أحسن من <b>3 سم</b> في نظام إحداثيات المشروع.', 'على الأقل <b>4 نقاط تحكم</b> موزعة حوالين المنطقة، وتتسجل أثناء الرفع.', 'ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.', 'سلّم ملف <b>LAS</b> متربط وتقرير.'],
+      goals: ['رفع كامل للمبنى من بره والدور الأرضي من جوه. الدور التاني من السلم ميزة إضافية.', 'خطأ تحقق أقل من <b>1 سم</b> وفق شروط المهمة التدريبية.', 'في GCP، ارصد <b>3 نقاط Control ونقطة Check مستقلة</b> على الأقل.', 'ارجع لنقطة البداية (Loop) عشان الدريفت يتصلح.', 'سلّم ملف <b>LAS</b> متربط وتقرير.'],
       tips: ['الباب الأمامي مقفول: افتحه (<kbd>E</kbd>) <b>قبل</b> ما تبدأ التسجيل، لأن أي تغيير في المكان أثناء الرفع بيبوّظ المطابقة.', 'عدّي الباب ببطء ووشّك ناحية الأوضة، والسلم كمان ببطء.'],
       scenarios: [{ id: 'day', name: 'نهار · فاضي', available: true }, { id: 'crowd', name: 'ناس ماشيين (ghosting)', available: true }, { id: 'night', name: 'ليل', available: true }],
     },

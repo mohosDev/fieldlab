@@ -2,3 +2,11 @@ node_modules
 dist
 .DS_Store
 dist-dev
+Unreal/**/Binaries/
+Unreal/**/DerivedDataCache/
+Unreal/**/Intermediate/
+Unreal/**/Saved/
+Unreal/**/*.xcworkspace/
+Unreal/**/*.xcodeproj/
+Unreal/**/*.sln
+Materials/

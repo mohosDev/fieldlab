@@ -164,21 +164,46 @@ export function buildSite(world = 'villa') {
 }
 
 /** Bake the site into one world-space indexed geometry with a per-triangle material id (for the scan worker). */
+export const scanColors = Object.fromEntries(Object.entries(look).map(([key, material]) => [key, material.color]));
+
+export function scanTextureSamples(site: THREE.Object3D) {
+  const samples: Record<string, { pixels: Uint8ClampedArray; width: number; height: number; u: number; v: number }> = {};
+  const canvas = document.createElement('canvas'), paint = canvas.getContext('2d', { willReadFrequently: true });
+  if (!paint) return samples;
+  site.traverse(object => {
+    const mesh = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const key = mesh.userData.mat;
+    if (!mesh.isMesh || !key || samples[key]) return;
+    const map = mesh.material.map;
+    const image = map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+    if (!image?.width || !image.height) return;
+    canvas.width = Math.min(image.width, 256); canvas.height = Math.min(image.height, 256);
+    paint.drawImage(image, 0, 0, canvas.width, canvas.height);
+    samples[key] = { pixels: paint.getImageData(0, 0, canvas.width, canvas.height).data,
+      width: canvas.width, height: canvas.height, u: map!.repeat.x, v: map!.repeat.y };
+  });
+  return samples;
+}
+
 export function bakeForScan(site: THREE.Object3D) {
   const keys = Object.keys(MATERIALS);
-  const pos: number[] = [], idx: number[] = [], triMat: number[] = [];
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], triMat: number[] = [];
   const v = new THREE.Vector3();
   site.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.userData.mat || m.userData.dynamic) return;
     const g = m.geometry; const p = g.attributes.position;
     const base = pos.length / 3;
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z); }
+    const coordinates = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z);
+      uv.push(coordinates?.getX(i) ?? 0, coordinates?.getY(i) ?? 0);
+    }
     const id = keys.indexOf(m.userData.mat);
     const ix = g.index ? Array.from(g.index.array) : [...Array(p.count).keys()];
     for (let i = 0; i < ix.length; i += 3) { idx.push(base + ix[i], base + ix[i + 1], base + ix[i + 2]); triMat.push(id); }
   });
-  return { positions: new Float32Array(pos), index: new Uint32Array(idx), triMat: new Uint8Array(triMat), keys };
+  return { positions: new Float32Array(pos), uv: new Float32Array(uv), index: new Uint32Array(idx), triMat: new Uint8Array(triMat), keys };
 }
 
 type Add = (geo: THREE.BufferGeometry, mat: string, x?: number, y?: number, z?: number, ry?: number) => THREE.Mesh;

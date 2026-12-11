@@ -4,14 +4,16 @@ import { MeshBVH, acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSite, bakeForScan, type Door } from './world/site';
 import { DEVICES, WORLDS_BY_DEVICE, ENV_LABEL, type Env } from './devices/catalog';
-import { DEV } from './app/channel';
+import { installEntry } from './shell/entry';
+import { saveProject, savedProjects, restoreProject, archiveProject } from './app/projects';
 import { TECH, ACADEMY, NAME_HINT, nameSuggestions, type Slide } from './shell/lessons';
 import { sfx } from './ui/audio';
 import { newMission } from './app/mission';
 import { $, ls, type Ctx, type Screen } from './app/ctx';
 import { enterPlan, resetTop } from './shell/plan';
 import { enterField, resetWorker } from './field/field';
-import { enterTransfer, enterOffice, enterReport } from './office/office';
+import { enterProcessing } from './office/processing-ui';
+import { enterOffice, enterReport } from './office/office';
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 (THREE.BufferGeometry.prototype as any).computeBoundsTree = computeBoundsTree;
@@ -20,7 +22,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const settings = { quality: ls.getItem('fl.quality') ?? 'high', sens: +(ls.getItem('fl.sens') ?? 1) };
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality === 'high' ? 2 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality === 'high' ? 1.5 : 1));
 renderer.shadowMap.enabled = settings.quality !== 'low';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -74,12 +76,12 @@ let current: Screen = 'launcher';
 function go(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach((el) => (el.hidden = el.id !== `s-${s}`));
   current = s; ctx.frame = null;
-  const idx = STAGES.findIndex(([k]) => k === s);
+  const idx = STAGES.findIndex(([k]) => k === (s === 'transfer' ? 'office' : s));
   const bar = $('stages'); bar.hidden = idx < 0;
   bar.innerHTML = STAGES.map(([, label], i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${i + 1}. ${label}</span>`).join('');
   $('backdrop').hidden = !MENU.includes(s); // static artwork behind menus; the 3D world only shows in the field/office
   sfx.open();
-  ({ newproject: renderNewProject, devices: renderDevices, tech: renderTech, academy: renderAcademy, worlds: renderWorlds, briefing: renderBriefing, prep: renderPrep, plan: () => enterPlan(ctx), field: () => enterField(ctx), transfer: () => enterTransfer(ctx), office: () => enterOffice(ctx), report: () => enterReport(ctx) } as Partial<Record<Screen, () => void>>)[s]?.();
+  ({ newproject: renderNewProject, devices: renderDevices, tech: renderTech, academy: renderAcademy, worlds: renderWorlds, briefing: renderBriefing, prep: renderPrep, plan: () => enterPlan(ctx), field: () => enterField(ctx), transfer: () => enterProcessing(ctx), office: () => enterOffice(ctx), report: () => enterReport(ctx) } as Partial<Record<Screen, () => void>>)[s]?.();
 }
 document.addEventListener('click', (e) => {
   const el = e.target as HTMLElement;
@@ -108,18 +110,32 @@ let pickDevice = DEVICES[0], pickWorld = '', pickScenario = '', pickEnv: Env | '
 function renderNewProject() {
   $('nameHint').textContent = NAME_HINT;
   const inp = $<HTMLInputElement>('projectName');
+  inp.value = projectName;
   $('nameChips').innerHTML = nameSuggestions().map((n) => `<button class="chip" data-n="${n}">${n}</button>`).join('');
   $('nameChips').querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) => (b.onclick = () => { inp.value = b.dataset.n!; inp.focus(); }));
   setTimeout(() => inp.focus(), 50);
 }
-$('toCategories').onclick = () => { projectName = $<HTMLInputElement>('projectName').value.trim() || nameSuggestions()[0]; go('devices'); };
+$('toCategories').onclick = () => { projectName = $<HTMLInputElement>('projectName').value.trim(); if (!projectName) { toast('اكتب اسم المشروع'); return; } ls.setItem('fl.draft', JSON.stringify({ name: projectName, device: pickDevice.id })); go('tech'); };
+let selectedCategory = 'scanner';
+const categories = [
+  { id: 'scanner', label: 'سكانر', devices: ['slam', 'tls', 'mms'] },
+  { id: 'drone', label: 'درون', devices: ['drone', 'confined'] },
+  { id: 'traditional', label: 'أجهزة مساحية', devices: ['ts', 'gnss'] },
+  { id: 'subsurface', label: 'رادار أرضي', devices: ['gpr'] },
+];
 function renderDevices() {
-  $('deviceGrid').innerHTML = DEVICES.filter((d) => DEV || d.available).map((d) => `
-    <button class="card pick ${d.id === pickDevice.id ? 'on' : ''}" data-dev="${d.id}">
-      <div class="art"><img src="${d.img}" alt="" class="${d.img.endsWith('.png') ? 'pixel' : ''}"></div>
-      <span class="fam">${d.family}${d.available ? '' : ' · تطوير'}</span><strong>${d.name}</strong><p>${d.blurb}</p>
-      <div class="envs">${d.envs.map((e) => `<span>${ENV_LABEL[e]}</span>`).join('')}</div></button>`).join('');
-  $('deviceGrid').querySelectorAll<HTMLButtonElement>('[data-dev]').forEach((b) => (b.onclick = () => { pickDevice = DEVICES.find((d) => d.id === b.dataset.dev)!; pickWorld = pickScenario = ''; pickEnv = 'all'; go('tech'); }));
+  $('categoryTabs').innerHTML = categories.map(category => `<button data-category="${category.id}" class="${category.id === selectedCategory ? 'on' : ''}">${category.label}</button>`).join('');
+  $('categoryTabs').querySelectorAll<HTMLButtonElement>('button').forEach(button => button.onclick = () => { selectedCategory = button.dataset.category!; renderDevices(); });
+  const category = categories.find(item => item.id === selectedCategory)!;
+  $('deviceGrid').innerHTML = DEVICES.filter(device => category.devices.includes(device.id)).map(device => `
+    <button class="card pick ${device.id === pickDevice.id ? 'on' : ''}" data-dev="${device.id}" ${device.id !== 'slam' ? 'disabled' : ''}>
+      <div class="art"><img src="${device.img}" alt="${device.name}"></div>
+      <span class="fam">${device.family}${device.id === 'slam' ? '' : ' · قريبًا'}</span><strong>${device.name}</strong><p>${device.blurb}</p>
+    </button>`).join('');
+  $('deviceGrid').querySelectorAll<HTMLButtonElement>('[data-dev]').forEach(button => button.onclick = () => {
+    pickDevice = DEVICES.find(device => device.id === button.dataset.dev)!;
+    pickWorld = pickScenario = ''; pickEnv = 'all'; go('newproject');
+  });
 }
 function renderTech() {
   $<HTMLImageElement>('techImg').src = pickDevice.img;
@@ -166,7 +182,7 @@ function renderWorlds() {
   const envs = pickDevice.envs;
   $('envTabs').innerHTML = (envs.length > 1 ? [['all', 'الكل'], ...envs.map((e) => [e, ENV_LABEL[e]])] : []).map(([k, l]) => `<button data-e="${k}" class="${pickEnv === k ? 'on' : ''}">${l}</button>`).join('');
   $('envTabs').querySelectorAll<HTMLButtonElement>('[data-e]').forEach((b) => (b.onclick = () => { pickEnv = b.dataset.e as Env | 'all'; renderWorlds(); }));
-  const list = all.filter((w) => pickEnv === 'all' || w.env.includes(pickEnv as Env));
+  const list = all.filter((w) => (!pickDevice.slam || w.id === 'villa') && (pickEnv === 'all' || w.env.includes(pickEnv as Env)));
   $('worldGrid').innerHTML = list.map((w) => `<div class="card pick ${pickWorld === w.id ? 'on' : ''}" style="${w.available ? '' : 'opacity:.5'}">
       ${w.img ? `<div class="art"><img src="${w.img}" alt="" style="max-height:none;width:100%;height:100%;object-fit:cover"></div>` : ''}
       <span class="fam">${w.env.map((e) => ENV_LABEL[e]).join(' + ')}${w.available ? '' : ' · قريبًا'}</span><strong>${w.name}</strong><p>${w.blurb}</p>
@@ -181,6 +197,7 @@ $('toBriefing').onclick = () => {
     Object.assign(ctx, loadWorld(pickWorld)); ctx.scene.add(ctx.site); worldId = pickWorld; resetTop(); resetWorker();
   }
   ctx.mission = newMission(projectName || nameSuggestions()[0], pickDevice, WORLDS_BY_DEVICE[pickDevice.id].find((w) => w.id === pickWorld)!, pickScenario);
+  void saveProject(ctx.mission).catch(() => toast('تعذّر حفظ المشروع على هذا المتصفح'));
   go('briefing');
 };
 $('briefStart').onclick = () => go(ctx.mission!.device.slam ? 'prep' : 'field');
@@ -192,10 +209,20 @@ function renderBriefing() {
   const preview = !m.device.slam;
   $('briefStart').textContent = preview ? 'معاينة الخريطة (مشي بس)' : 'ابدأ: التجهيز';
   if (preview) { $('stageList').innerHTML = '<li>محاكاة الجهاز ده لسه بتتبني. دلوقتي تقدر تمشي في الخريطة وتشوفها.</li>'; return; }
-  $('stageList').innerHTML = ['التجهيز: بطارية، وذاكرة، وتركيب', 'التخطيط: المسار ونقاط التحكم', 'الرفع: تهيئة IMU، والمشي، وتسجيل النقاط', 'نقل الداتا', 'المعالجة: optimization وربط', 'التصدير والتقييم'].map((s) => `<li>${s}</li>`).join('');
+  $('stageList').innerHTML = ['التجهيز: البطارية والذاكرة والقبضة', 'التخطيط: المسار ونقاط التحكم', 'الرفع: تهيئة IMU، والمشي، وتسجيل النقاط', 'نقل الداتا', 'المعالجة: optimization وربط', 'التصدير والتقييم'].map((s) => `<li>${s}</li>`).join('');
 }
 function renderPrep() {
   const p = ctx.mission!.prep;
+  p.assembled = true;
+  for (const [id, complete, message] of [
+    ['ckBattery', p.battery, '✓ 100% · حوالي 90 دقيقة'],
+    ['ckStorage', p.storage, '✓ 231 GB فاضية · حوالي 21 ساعة رفع'],
+    ['ckMount', !!p.mount, '✓ باليد · الجهاز على ارتفاع 1.25 م'],
+  ] as const) {
+    $(id).classList.toggle('ok', complete);
+    const result = $(id).querySelector<HTMLElement>('.result')!;
+    result.setAttribute('role', 'status'); result.textContent = complete ? message : '';
+  }
   const mark = (id: string, ok: boolean, text: string) => { sfx.beep(); $(id).classList.toggle('ok', ok); $(id).querySelector('.result')!.textContent = text; };
   const refresh = () => { $<HTMLButtonElement>('toPlan').disabled = !(p.battery && p.storage && p.mount && p.assembled); };
   $('ckBattery').querySelector('button')!.onclick = () => { p.battery = true; mark('ckBattery', true, '✓ 100% · حوالي 90 دقيقة'); refresh(); };
@@ -205,7 +232,7 @@ function renderPrep() {
     $('ckMount').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     mark('ckMount', true, p.mount === 'handheld' ? '✓ باليد · الجهاز على ارتفاع 1.25 م' : '✓ على الظهر · الجهاز على ارتفاع 1.9 م'); refresh();
   }));
-  $('ckAssemble').querySelector('button')!.onclick = () => { p.assembled = true; mark('ckAssemble', true, '✓ الرأس مقفول والكابل متوصل'); refresh(); };
+  p.assembled = true;
   refresh();
 }
 $('toPlan').onclick = () => go('plan');
@@ -222,12 +249,65 @@ $('retry').onclick = () => { ctx.mission = null; pickScenario = ''; go('newproje
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
+const performanceReadout = document.createElement('output');
+performanceReadout.id = 'developmentPerformance';
+performanceReadout.style.cssText = 'position:fixed;bottom:45px;left:12px;z-index:20;background:#111c;color:#dcf5bd;padding:4px 8px;font:11px monospace;pointer-events:none';
+if (import.meta.env.DEV) document.body.append(performanceReadout);
+let performanceTime = 0, performanceFrames = 0;
+
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getDelta();
+  const dt = Math.min(elapsed, 0.05);
+  performanceTime += elapsed; performanceFrames++;
+  if (performanceTime > 1) {
+    performanceReadout.textContent = `${Math.round(performanceFrames / performanceTime)} FPS · ${renderer.info.render.triangles.toLocaleString()} triangles`;
+    performanceFrames = 0; performanceTime = 0;
+  }
   ctx.frame?.(dt);
-  if (current !== 'plan') renderer.render(scene, camera);
+  if ((current === 'field' || current === 'office') && !$<HTMLDialogElement>('cloudViewer').open) renderer.render(scene, camera);
 });
 go('launcher');
+installEntry();
+let showProjectTrash = false, projectsRequest = 0;
+async function renderProjects() {
+  const request = ++projectsRequest, archived = showProjectTrash;
+  const dialog = $<HTMLDialogElement>('projectDialog');
+  if (!dialog.open) dialog.showModal();
+  $('projectTrash').textContent = showProjectTrash ? 'المشاريع الحالية' : 'سلة المشاريع';
+  try {
+    const projects = await savedProjects(archived);
+    if (request !== projectsRequest) return;
+    $('projectList').replaceChildren();
+    for (const saved of projects) {
+      const button = document.createElement('button');
+      button.className = 'btn'; button.textContent = saved.name;
+      button.onclick = () => {
+        ctx.mission = restoreProject(saved); pickDevice = ctx.mission.device;
+        pickWorld = ctx.mission.world.id; pickScenario = ctx.mission.scenario; projectName = ctx.mission.project;
+        if (pickWorld !== worldId) {
+          ctx.scene.remove(ctx.site); Object.assign(ctx, loadWorld(pickWorld));
+          ctx.scene.add(ctx.site); worldId = pickWorld; resetTop(); resetWorker();
+        }
+        dialog.close(); go(ctx.mission.field.cloud.count ? 'transfer' : 'briefing');
+      };
+      const row = document.createElement('div'); row.className = 'saved-project-row';
+      const action = document.createElement('button'); action.className = 'btn project-delete';
+      action.textContent = archived ? 'استعادة' : 'حذف';
+      action.setAttribute('aria-label', `${archived ? 'Restore' : 'Delete'} ${saved.name}`);
+      action.onclick = async () => {
+        action.disabled = true;
+        try { await archiveProject(saved.id, !archived); await renderProjects(); }
+        catch { $('projectStatus').textContent = 'تعذّر حفظ التغيير. حاول مرة أخرى.'; action.disabled = false; }
+      };
+      row.append(button, action); if (archived) button.disabled = true;
+      $('projectList').append(row);
+    }
+    if (!projects.length) $('projectList').textContent = 'لا توجد مشاريع محفوظة';
+  } catch { $('projectList').textContent = 'تعذّر فتح المشاريع المحفوظة'; }
+}
+$('openProjects').onclick = () => { showProjectTrash = false; void renderProjects(); };
+$('projectTrash').onclick = () => { showProjectTrash = !showProjectTrash; void renderProjects(); };
+$('closeProjects').onclick = () => $<HTMLDialogElement>('projectDialog').close();
 
 (window as any).__fieldlab = ctx; // test hook
 if (import.meta.env.DEV) import('./dev/drive');

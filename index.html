@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FIELDLAB · محاكي المسح الميداني</title>
   <meta name="claude:search" content="A browser simulator for training field surveyors on handheld SLAM laser scanning. You prepare the device, plan a route and control points, walk a 3D site while the point cloud builds, then process and get scored. Arabic interface with a bold, flat neo-brutal style.">
-  <link rel="stylesheet" href="/src/ui/brand.css" />
+  <link rel="stylesheet" href="/src/ui/brand.css" /><link rel="stylesheet" href="/src/ui/capture-reference.css" /><link rel="stylesheet" href="/src/ui/responsive.css" /><link rel="stylesheet" href="/src/ui/processing.css" />
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -16,6 +16,10 @@
   <!-- Static menu backdrop (replaces the moving 3D orbit behind menus) -->
   <div id="backdrop" class="backdrop"></div>
 
+  <section id="languageGate" class="entry-gate"><div><p class="eyebrow">FIELDLAB</p><h1>اختر اللغة · Select language · 选择语言</h1><div class="language-options"><button class="btn" data-language="ar">العربية</button><button class="btn" data-language="en">English</button><button class="btn" data-language="zh">简体中文</button></div></div></section>
+  <section id="bootGate" class="entry-gate boot-gate" hidden><div><div class="boot-mark">F<span>·</span></div><h1>FIELDLAB</h1><p id="bootLabel">جارٍ تجهيز المحاكي</p><div class="boot-progress"><i></i></div><button id="skipBoot" class="linkbtn">تخطي</button></div></section>
+  <dialog id="pauseDialog" class="card pad"><h2 id="pauseTitle">المحاكاة متوقفة مؤقتًا</h2><p id="pauseInfo">الحركة والتسجيل والعدّادات متوقفة.</p><div class="row"><button id="resumeMission" class="btn primary">استكمال</button><button id="saveExitMission" class="btn">حفظ وخروج</button></div><p id="saveError" role="status"></p></dialog>
+  <dialog id="projectDialog" class="card pad"><h2>مشاريعي</h2><div id="projectList"></div><button id="projectTrash" class="btn">سلة المشاريع</button><p id="projectStatus" role="status"></p><button id="closeProjects" class="btn">رجوع</button></dialog>
   <!-- 0. Launcher -->
   <section id="s-launcher" class="screen launcher">
     <div class="launchcol">
@@ -25,9 +29,9 @@
         <p class="lede">من تجهيز الجهاز لحد تسليم الداتا. كل خطوة زي الحقيقة.</p>
       </div>
       <div class="menu">
-        <button class="btn primary big" data-go="newproject">مشروع جديد</button>
+        <button class="btn primary big" data-go="devices">مشروع جديد</button>
         <button class="btn big" data-go="academy">المسار التعليمي</button>
-        <button class="btn big" disabled>استكمال <small>قريبًا</small></button>
+        <button class="btn big" id="openProjects">مشاريعي</button>
         <button class="btn big" data-go="settings">الإعدادات</button>
         <button class="btn big" data-go="about">عن البرنامج</button>
       </div>
@@ -50,14 +54,14 @@
         <p>اسم بالصيغة دي بيترتب لوحده في الأرشيف: <code id="nameHint"></code></p>
         <div class="chips" id="nameChips"></div>
       </div>
-      <div class="row"><button class="btn" data-go="launcher">رجوع</button><button class="btn primary" id="toCategories">التالي: فئة التدريب</button></div>
+      <div class="row"><button class="btn" data-go="devices">رجوع</button><button class="btn primary" id="toCategories">حفظ ومتابعة</button></div>
     </div>
   </section>
 
   <!-- 1. Training category -->
   <section id="s-devices" class="screen page" hidden>
-    <header class="pagehead"><button class="btn" data-go="newproject">رجوع</button><h2>اختار فئة التدريب</h2></header>
-    <div id="deviceGrid" class="grid cats"></div>
+    <header class="pagehead"><button class="btn" data-go="launcher">رجوع</button><h2>اختار فئة التدريب</h2></header>
+    <div id="categoryTabs" class="seg"></div><div id="deviceGrid" class="grid cats"></div>
   </section>
 
   <!-- Learn the technology, or skip -->
@@ -123,11 +127,9 @@
   <section id="s-prep" class="screen page" hidden>
     <header class="pagehead"><h2>التجهيز</h2><span class="sub">قبل ما تتحرك من المكتب</span></header>
     <div class="grid three">
-      <div class="card pad check" id="ckBattery"><h3>البطارية</h3><p>اتأكد إنها مشحونة. البطارية الواحدة بتكفي حوالي <b>90 دقيقة</b> رفع.</p><button class="btn">افحص</button><div class="result"></div></div>
-      <div class="card pad check" id="ckStorage"><h3>الذاكرة</h3><p>كل دقيقة رفع حوالي <b>180 MB</b>. اتأكد إن فيه مساحة فاضية.</p><button class="btn">افحص</button><div class="result"></div></div>
-      <div class="card pad check" id="ckMount"><h3>طريقة الشيل</h3><p>باليد للأماكن الضيقة والسلالم، وعلى الظهر للمساحات الكبيرة والوقت الطويل.</p>
-        <div class="seg"><button data-v="handheld">باليد</button><button data-v="backpack">على الظهر</button></div><div class="result"></div></div>
-      <div class="card pad check" id="ckAssemble"><h3>التركيب</h3><p>ركّب الرأس على المقبض، واقفل الـ lock، ووصّل الكابل.</p><button class="btn">ركّب</button><div class="result"></div></div>
+      <div class="card pad check" id="ckBattery"><img class="prep-image" src="/img/q15.png" alt="Q15"><h3>البطارية</h3><p>اتأكد إنها مشحونة. البطارية الواحدة بتكفي حوالي <b>90 دقيقة</b> رفع.</p><button class="btn">افحص</button><div class="result"></div></div>
+      <div class="card pad check" id="ckStorage"><img class="prep-image" src="/img/learn/system-components.jpg" alt="فحص الجهاز"><h3>الذاكرة</h3><p>كل دقيقة رفع حوالي <b>180 MB</b>. اتأكد إن فيه مساحة فاضية.</p><button class="btn">افحص</button><div class="result"></div></div>
+      <div class="card pad check" id="ckMount"><img class="prep-image" src="/img/q15.png" alt="Q15"><h3>حمل الجهاز باليد</h3><p>أمسك المقبض بثبات واترك رأس المسح مكشوفًا.</p><button class="btn" data-v="handheld">تأكيد القبضة</button><div class="result"></div></div>
       <div class="card pad"><h3>في الموقع</h3><p>أول ما توصل لازم تسيب الجهاز <b>ثابت 15 ثانية</b> عشان يعمل تهيئة للـ IMU. لو اتحركت، التهيئة هتبوظ وهتبدأ من الأول.</p></div>
     </div>
     <button id="toPlan" class="btn primary big" disabled>التالي: التخطيط</button>
@@ -138,9 +140,13 @@
     <div class="planstage card"><canvas id="planCanvas"></canvas></div>
     <aside class="card pad planside">
       <h2>التخطيط</h2>
-      <label class="field"><span>طريقة العمل</span><div class="seg" id="planMethod"><button data-v="LOCAL">LOCAL · محلي</button><button data-v="GCP">GCP · نقاط تحكم</button><button data-v="RTK">RTK · GNSS</button></div></label>
-      <div class="seg" id="planMode"><button data-v="route" class="on">ارسم المسار</button><button data-v="gcp">نقطة تحكم</button></div>
-      <p class="tip">كليك على الخريطة. المسار يبدأ عند البوابة، ولازم يلف حوالين المبنى ويرجع لنفس المكان. ونقاط التحكم وزّعها على الأطراف، مش كلها في حتة واحدة.</p>
+      <label class="field"><span>طريقة العمل</span><div class="seg" id="planMethod"><button data-v="LOCAL">LOCAL · محلي</button><button data-v="GCP">GCP · نقاط تحكم</button><button data-v="RTK">RTK · Handheld</button></div></label>
+      <div class="seg" id="planMode"><button data-v="route" class="on">ارسم المسار</button><button data-v="gcp">نقطة تحكم</button><button data-v="base" hidden>مكان Base</button></div><p id="planBaseInfo" class="tip" dir="ltr"></p>
+      <section id="planGcpRoles" class="gcp-plan-roles" hidden>
+        <h3>نقاط الربط والتحقق</h3><p>حدّد نقطة للتحقق من الدقة. ارصدها ميدانيًا مع باقي النقاط. المعالجة تستخدم نقاط الربط لحساب الإحداثيات، ثم تقارن نقطة التحقق بإحداثياتها المعروفة.</p>
+        <label class="field"><span>نقطة التحقق · Check</span><select id="planCheckPoint"></select></label><p id="planRoleCount"></p>
+      </section>
+      <p class="tip">ارسم المسار لمعاينة نطاق التغطية المتوقع. في GCP وزّع النقاط في مناطق متباعدة، وعلى ارتفاعات مختلفة متى أمكن. التغطية المعروضة تقديرية وتراعي الحوائط على مستوى المسار.</p>
       <dl class="derived" id="planStats"></dl>
       <ul class="warnings" id="planWarn"></ul>
       <div class="row"><button class="btn" id="planUndo">تراجع</button><button class="btn" id="planClear">امسح</button></div>
@@ -150,6 +156,8 @@
 
   <!-- 6. Field HUD -->
   <section id="s-field" class="screen hud" hidden>
+    <aside id="operationGuide" class="operation-guide card"><h3>خطوات تشغيل Q15</h3><ol id="operationSteps"></ol><button id="operationNext" class="btn primary">فتح الجهاز والهاتف</button><p id="operationHint" role="status"></p></aside>
+    <div class="field-actions"><button id="pauseMission" class="btn">Pause</button><button id="exitMission" class="btn">Exit</button><button id="fullView" class="btn">Full view</button><button id="toggleGuidance" class="btn" aria-pressed="true">إخفاء الإرشادات</button><button id="togglePoints" class="btn" aria-pressed="true">إخفاء النقاط</button><button id="fieldPhone" class="btn">الهاتف والجهاز</button><button id="openBaseBrief" class="btn" hidden>موجز فريق المساحة</button></div>
     <div class="card devscreen">
       <div class="devtop"><b id="dvName" dir="ltr">SLAM Scanner</b><span id="dvState" class="pill">جاهز</span></div>
       <dl>
@@ -166,69 +174,115 @@
     <!-- Device keys + phone app. Tab opens it (releases the mouse). -->
     <div id="devPanel" class="devpanel" hidden>
       <div class="card pad devkeys">
-        <h3>الجهاز</h3>
+        <div class="row"><h3>الجهاز</h3><button id="dpClose" class="btn">إغلاق اللوحة</button></div>
         <div class="keys">
-          <button class="btn pwr" data-pwr="master"><i></i>MASTER</button>
-          <button class="btn pwr" data-pwr="sensor"><i></i>SENSOR</button>
-          <button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button>
+          <button class="btn pwr" data-pwr="master"><i></i>MASTER</button><button class="btn pwr" data-pwr="camera"><i></i>CAMERA</button><span id="cameraLed" class="camera-led">Camera OFF</span>
         </div>
         <button class="btn" id="dpPlace">حط الجهاز على الأرض <kbd>F</kbd></button>
         <p class="tip" id="dpHint"></p>
         <ol class="devlog" id="dpLog"></ol>
       </div>
-      <div class="card phone">
-        <div class="phonebar"><span>📱 Phone</span><span id="phWifi">Wi-Fi ✕</span></div>
-        <div id="phConnect" class="phbody">
-          <h3>Wi-Fi</h3>
-          <div id="phNets" class="nets"></div>
-          <label class="field"><span>Password</span><input id="phPass" type="password" /></label>
-          <button class="btn primary" id="phJoin">Connect</button>
-          <p class="tip">الباسورد في دليل الجهاز: <code id="phManual"></code></p>
-        </div>
-        <div id="phApp" class="phbody" hidden>
-          <div class="seg" id="phTabs"><button data-t="status" class="on">Status</button><button data-t="config">Config</button><button data-t="project">Project</button></div>
-          <div data-tab="status"><dl class="derived" id="phStatus"></dl></div>
-          <div data-tab="config" hidden>
-            <label class="field"><span>Work mode</span><div class="seg" id="phMode"><button data-m="LOCAL">LOCAL</button><button data-m="GCP">GCP</button><button data-m="RTK">RTK</button></div></label>
-            <label class="field"><span>Camera</span><div class="seg" id="phCam"><button data-c="1">ON</button><button data-c="0">OFF</button></div></label>
-            <button class="btn" id="phCors">Connect CORS</button>
+      <div class="card phone capture-v7 capture-v8" data-capture-tab="system">
+        <div class="phonebar"><span>9:41</span><i class="phone-island" aria-hidden="true"></i><span id="phWifi">Wi-Fi ✕</span></div>
+        <div class="phone-launcher" hidden><button id="phoneHome" class="btn" aria-label="الشاشة الرئيسية للهاتف">⌂</button><button id="phoneWifi" class="btn">Wi-Fi</button><button id="phoneBrowser" class="btn">Safari</button></div>
+        <section id="phoneHomeScreen" class="ios-home"><div class="ios-apps"><button id="phoneWifiApp"><span class="ios-settings-icon"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="m20 5-1 5-5 3-5-1-4 7 4 4v5l-4 4 4 7 5-1 5 3 1 5h8l1-5 5-3 5 1 4-7-4-4v-5l4-4-4-7-5 1-5-3-1-5Z" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="25" r="9" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="25" r="4" stroke="currentColor" stroke-width="2"/></svg></span>الإعدادات</button><button id="phoneSafariApp"><span class="ios-safari-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#169ee9"/><circle cx="24" cy="24" r="17" fill="none" stroke="white" stroke-width="1" stroke-dasharray="1 3"/><path d="m32 10-5 18-11 10 5-18Z" fill="white"/><path d="m32 10-11 10 6 8Z" fill="#f55662"/></svg></span>Safari</button><button id="phoneBaseApp" hidden><span class="ios-settings-icon">⌁</span>Base APP</button></div></section>
+        <form id="phoneAddress" class="phbody safari-page" hidden><h3>Safari</h3><div class="safari-favorites"><h4>المفضلة</h4><button id="phoneSavedAddress" type="button"><span>Q15</span><b>جهاز Q15</b><small dir="ltr">192.168.95.110:8888</small></button></div><label class="field"><span>عنوان الجهاز</span><input id="phoneUrl" dir="ltr" placeholder="192.168.95.110:8888" autocomplete="off"></label><button class="btn primary">فتح</button><p id="phoneBrowserError" role="status"></p></form>
+        <div id="deviceBrowserBar" class="safari-address" hidden dir="ltr">◂ &nbsp; ◇ &nbsp; <span>192.168.95.110:8888</span> &nbsp; ↻</div>
+        <section id="phConnect" class="phbody ios-wifi" hidden>
+          <p class="ios-nav">Settings</p><h3>Wi-Fi</h3>
+          <div class="ios-wifi-status"><span>Wi-Fi</span><span aria-hidden="true">●</span></div>
+          <p class="tip">Networks</p><div id="phNets" class="nets"></div>
+          <div id="phWifiJoin" hidden><label class="field"><span>Password</span><input id="phPass" type="password" autocomplete="off" /></label>
+            <p id="phManual" class="tip"></p><button class="btn primary" id="phJoin">Join</button></div>
+        </section>
+        <section id="phBase" class="phbody base-phone" hidden>
+          <h3>Base APP</h3><p class="base-phone-label">الراديو · BASE-01</p><p id="baseCoordinates" dir="ltr"></p><p id="baseTeamRadio" dir="ltr"></p><button class="btn" id="phoneBaseBrief" type="button">موجز فريق المساحة</button>
+          <form id="baseRadioForm"><label class="field">Frequency (MHz)<select id="baseFrequency"><option value="">—</option><option>450.125</option><option>450.250</option><option>451.500</option></select></label>
+          <label class="field">Protocol<select id="baseProtocol"><option value="">—</option><option>RTCM 3.2</option><option>RTCM 2.3</option><option>CMR+</option></select></label><button class="btn primary">تطبيق الإعدادات</button></form><p id="baseFeedback" class="base-phone-feedback" role="status"></p>
+        </section>
+        <div id="phApp" class="device-capture-app" hidden>
+          <nav class="cap-tabs" id="phTabs" dir="ltr"><button data-t="status" class="selected"><span>⚙</span>System</button><button data-t="project"><span>Ⓟ</span>Project</button><button data-t="data"><span>▤</span>Data</button><button data-t="log"><span>ℹ</span>Log</button></nav>
+          <div class="cap-sensors" id="phStatus" dir="ltr"></div>
+          <div class="cap-preview"><canvas id="phonePreview" data-phone-canvas="preview" width="600" height="420" aria-label="Live scan preview"></canvas><div class="capture-sn" dir="ltr">SN: TRAINING-Q15</div><div class="cap-preview-options"><label>Points<input id="phPoints" type="checkbox" checked></label><label>Follow<input id="phFollow" type="checkbox"></label><label>Grid<input id="phGrid" type="checkbox" checked></label></div><div class="capture-version"><span>OmniSLAM Technology</span><span>Training UI</span></div></div>
+          <div id="phReadings" class="cap-readings" dir="ltr"></div>
+          <div class="cap-body">
+          <section data-tab="status"><div class="system-actions"><button id="phInit">Init System</button><button id="phConfigShow">Config</button></div><p class="tip">ضع الجهاز على الأرض، وثبّته قبل التهيئة.</p></section>
+          <div data-tab="config" class="reference-overlay config-overlay" hidden><div class="reference-dialog"><h3>System Config</h3><div class="config-camera-row"><label for="phCameraInterval">Camera</label><select id="phCameraInterval"><option value="0.5">0.5 S</option><option value="1">1 S</option><option value="2">2 S</option></select><input id="phCameraEnabled" type="checkbox" checked aria-label="Camera enabled"></div><label class="config-switch-row"><span>GNSS</span><input id="phGnss" type="checkbox" aria-label="GNSS"></label><div class="reference-dialog-buttons"><button id="phConfigOk">OK</button></div></div></div>
+          <section data-tab="project" hidden><label class="project-name-label"><span>Project Name</span><input id="phName" dir="ltr"></label><label class="reference-realtime"><span>Realtime</span><input id="phRealtime" type="checkbox" checked></label><button id="phGrab" class="reference-grab">Grab GCP</button><div class="reference-start-stop"><button id="phStart">Start</button><button id="phStop">Stop</button></div></section>
+          <section data-tab="data" hidden><div class="reference-data-toolbar"><span>Project</span><b id="phProjectStorage">0 / 0.0G</b><button id="phRefresh">Refresh</button><button id="phDataViewer">View</button></div><ul class="projlist reference-project-list" id="phProjects"></ul><label class="field">USB<select id="phUsb"><option value="">اختر الفلاشة</option></select></label>
+            <div class="row"><button id="phCopy">Copy</button><button id="phEject">Eject</button></div>
+            <progress id="phCopyProgress" max="1" value="0"></progress><p id="phCopyStatus" role="status"></p><button id="phLeave" disabled>افتح برنامج المعالجة</button></section>
+          <div data-tab="log" hidden><ol id="phoneLog" class="devlog"></ol></div>
           </div>
-          <div data-tab="project" hidden>
-            <label class="field"><span>Project</span><input id="phName" /></label>
-            <div class="row"><button class="btn" id="phInit">Init System</button><button class="btn primary" id="phStart">Start</button></div>
-            <div class="row"><button class="btn" id="phGrab">Grab GCP <kbd>G</kbd></button><button class="btn" id="phStop">Stop <kbd>Enter</kbd></button></div>
-            <ul class="projlist" id="phProjects"></ul>
-            <button class="btn primary" id="phLeave" disabled>ارجع المكتب بالداتا</button>
-          </div>
         </div>
+        <button id="phoneHomeIndicator" class="ios-home-indicator" aria-label="الشاشة الرئيسية للهاتف"><span></span></button>
+        <div id="phoneMessage" class="phone-message reference-overlay" hidden role="alertdialog"><h3 id="phoneMessageTitle">Message</h3><p id="phoneMessageText"></p><button id="phoneMessageOk" class="btn primary">OK</button></div>
       </div>
     </div>
-    <div id="fieldPrompt" class="placement"></div>
+    <div id="gcpObservation" class="gcp-observation" hidden><span id="gcpObservationText"></span><button id="gcpCancel" class="btn">إلغاء</button></div><div id="fieldPrompt" class="placement"></div>
     <div class="crosshair"></div>
     <div id="toast" class="toast" hidden></div>
     <div class="hint" id="fieldHint">كليك للتحكم · <kbd>W A S D</kbd> مشي · <kbd>Shift</kbd> أسرع (بيزوّد الدريفت) · <kbd>Tab</kbd> الجهاز والموبايل · <kbd>F</kbd> حط/شيل الجهاز · <kbd>E</kbd> افتح/اقفل باب · <kbd>G</kbd> Grab GCP · <kbd>V</kbd> السحابة · <kbd>Enter</kbd> Stop</div>
   </section>
 
-  <!-- 7. Transfer -->
-  <section id="s-transfer" class="screen page center" hidden>
-    <div class="card pad narrow wide">
-      <h2>نقل الداتا من الجهاز</h2>
-      <p class="tip">وصّل الجهاز بالكمبيوتر، ودخّل وحدة تخزين، واختار المشاريع، واعمل Copy.</p>
-      <h3>وحدة التخزين</h3>
-      <div class="chips" id="xferUsb"></div>
-      <h3>المشاريع على الجهاز</h3>
-      <ul class="projlist" id="xferProjects"></ul>
-      <div class="row"><button class="btn primary" id="xferCopy">Copy</button><button class="btn" id="xferEject">Eject</button></div>
-      <div class="progress"><i id="xferBar"></i></div>
-      <p id="xferInfo" class="tip"></p>
-      <button id="toOffice" class="btn primary big" disabled>افتح برنامج المعالجة</button>
+  <!-- Processing and delivery -->
+  <section id="s-transfer" class="screen processing-page" hidden>
+    <div class="processing-workspace">
+      <header class="processing-heading">
+        <div><p class="processing-kicker">FIELDLAB / SLAM</p><h2>معالجة بيانات الرفع</h2><p id="processProject" class="processing-project"></p></div>
+        <button class="btn" data-go="launcher">القائمة الرئيسية</button>
+      </header>
+      <div class="processing-layout">
+        <main class="processing-visual">
+          <div class="processing-visual-head">
+            <div><p class="processing-kicker" id="processVisualLabel">معاينة التسجيل</p><h3 id="processStageTitle">مسار الرفع</h3></div>
+            <button id="processOpenPreview" class="btn" hidden>عرض ثلاثي الأبعاد</button>
+          </div>
+          <div class="processing-viewport">
+            <canvas id="processCanvas" role="img" aria-label="معاينة مسار الرفع ونقاط المسح"></canvas>
+            <div class="processing-legend" id="processLegend"></div>
+          </div>
+          <div class="processing-visual-foot"><p id="processStageNote"></p><span id="processElapsed" dir="ltr"></span></div>
+        </main>
+        <aside class="processing-sidebar">
+          <div class="processing-source"><span>مصدر التسجيل</span><strong id="processSource"></strong></div>
+          <div id="processSetup">
+            <section id="processControl" class="process-control" hidden>
+              <h3>ربط الإحداثيات والتحقق</h3>
+              <p>نقاط الربط تضبط الإحداثيات. اختر نقطة رُصدت ميدانيًا لقياس الخطأ بعد الربط.</p>
+              <label class="field"><span>نقطة التحقق المستقلة</span><select id="processCheckPoint"></select></label>
+              <p id="processControlStatus" role="status"></p>
+              <details><summary>إحداثيات العلامات وأدوارها</summary><div class="tablewrap" id="controlImportSummary"></div><button class="btn" id="controlCsv">تنزيل CSV</button></details>
+            </section>
+            <fieldset id="processOptions"><legend>إعدادات النتيجة</legend>
+              <label class="check"><input type="checkbox" id="filterMoving" checked> إزالة الأجسام المتحركة</label>
+              <label class="check"><input type="checkbox" id="filterWeak" checked> استبعاد الارتدادات الضعيفة</label>
+              <label class="check"><input type="checkbox" id="processRgb" checked> استخدام ألوان المشهد</label>
+              <p id="processColorNote"></p>
+            </fieldset>
+            <button id="runProcessing" class="btn primary">ابدأ المعالجة</button>
+          </div>
+          <section id="processTimeline" class="processing-timeline" hidden aria-label="مراحل المعالجة">
+            <div class="processing-progress-head"><h3>تقدم المعالجة</h3><strong id="processPercent" dir="ltr">0%</strong></div>
+            <progress id="processProgress" max="100" value="0" aria-label="تقدم المعالجة"></progress>
+            <ol id="processStages"></ol>
+          </section>
+          <div id="processResult" class="processing-result" aria-live="polite"></div>
+          <div id="processDelivery" class="processing-delivery" hidden>
+            <button id="transferLas" class="btn primary">تنزيل LAS</button>
+            <button id="missionReportPdf" class="btn">تنزيل تقرير PDF</button>
+            <button id="processReconfigure" class="btn">إعادة ضبط المعالجة</button>
+            <button id="resurvey" class="btn">إعادة الرفع</button>
+          </div>
+        </aside>
+      </div>
     </div>
   </section>
 
   <!-- 8. Office -->
   <section id="s-office" class="screen" hidden>
     <aside class="card pad officeside">
-      <h2>المعالجة</h2>
+      <h2>المعالجة</h2><button id="backProcessing" class="btn">الرجوع للاستيراد</button><button id="officeViewer" class="btn">عرض البوينت كلاود</button>
       <div class="seg tabs" id="officeTabs">
         <button data-v="traj" class="on">المسار</button><button data-v="gcp">الربط</button><button data-v="extract">الاستخراج</button><button data-v="export">التصدير</button>
       </div>
@@ -286,7 +340,7 @@
       <label class="field"><span>الجرافيكس</span><select id="setQuality"><option value="high">عالي</option><option value="med">متوسط</option><option value="low">منخفض</option></select></label>
       <label class="field"><span>الصوت</span><input id="setVol" type="range" min="0" max="1" step="0.05" /></label>
       <label class="field"><span>حساسية الماوس</span><input id="setSens" type="range" min="0.3" max="2" step="0.1" value="1" /></label>
-      <label class="field"><span>اللغة</span><select id="setLang"><option value="ar">العربية</option><option value="en" disabled>English (قريبًا)</option></select></label>
+      <label class="field"><span>اللغة</span><select id="setLang"><option value="ar">العربية</option><option value="en">English</option><option value="zh">简体中文</option></select></label>
       <button class="btn primary" data-go="launcher">حفظ ورجوع</button>
     </div>
   </section>
@@ -300,5 +354,13 @@
   </section>
 
   <script type="module" src="/src/main.ts"></script>
-</body>
+<dialog id="baseBrief" class="base-brief" aria-labelledby="baseBriefTitle">
+  <header><p>موجز المهمة · RTK</p><h2 id="baseBriefTitle">رسالة فريق المساحة</h2><p id="baseBriefMessage">المحطة المرجعية جاهزة. اضبط المستقبل على نفس التردد والبروتوكول قبل بدء الرفع.</p></header>
+  <dl class="base-brief-radio"><div><dt>المحطة المرجعية</dt><dd dir="ltr">BASE-01</dd></div><div><dt>التردد</dt><dd id="baseBriefFrequency" dir="ltr"></dd></div><div><dt>البروتوكول</dt><dd id="baseBriefProtocol" dir="ltr"></dd></div></dl>
+  <div class="base-brief-coordinates"><span>إحداثيات المحطة بالمتر</span><b id="baseBriefCoordinates" dir="ltr"></b></div>
+  <ol><li>شغّل MASTER وانتظر الجاهزية.</li><li>افتح Base APP واضبط التردد والبروتوكول.</li><li>من واجهة الجهاز، فعّل GNSS في System → Config وانتظر Fixed في مكان مكشوف.</li></ol>
+  <div class="base-brief-actions"><button id="closeBaseBrief" class="btn">إغلاق</button><button id="fromBriefToBase" class="btn primary">افتح Base APP</button></div>
+</dialog>
+
+<dialog id="cloudViewer" class="cloud-viewer"><header><div><h2>Point Cloud Viewer</h2><p id="viewerInfo"></p></div><button id="closeViewer" class="btn">إغلاق</button></header><div class="viewer-toolbar"><button id="viewerFit" class="btn">احتواء السحابة</button><button id="viewerMeasure" class="btn" aria-pressed="false">قياس مسافة</button><button id="viewerLas" class="btn">Download LAS</button><output id="viewerDistance" aria-live="polite"></output><button id="viewerTop" class="btn">من أعلى</button><label>حجم النقاط<input id="viewerPointSize" type="range" min="1" max="6" step=".5" value="2"></label><select id="viewerColor" aria-label="Point cloud color"><option value="rgb">ألوان المشهد</option><option value="height">الارتفاع</option><option value="intensity">شدة الانعكاس</option></select></div><div class="viewer-stage"><canvas id="viewerCanvas"></canvas><p id="viewerEmpty" hidden>لا توجد بيانات مسح بعد</p></div><footer>Orbit: drag · Zoom: scroll · Pan: right drag</footer></dialog></body>
 </html>

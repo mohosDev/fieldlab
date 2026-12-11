@@ -14,7 +14,7 @@ export interface Ctx {
   doors: Door[];
   surfaces: THREE.Object3D[];      // raycast targets for ground/placement
   walls: MeshBVH;                  // everything you can't walk through
-  baked: { positions: Float32Array; index: Uint32Array; triMat: Uint8Array; keys: string[] };
+  baked: { positions: Float32Array; uv: Float32Array; index: Uint32Array; triMat: Uint8Array; keys: string[] };
   mission: Mission | null;
   go(s: Screen): void;
   toast(text: string): void;

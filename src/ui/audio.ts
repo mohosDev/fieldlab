@@ -34,17 +34,17 @@ export const sfx = {
     if (!on || muted) { if (hum) { const h = hum; hum = null; h.gain.gain.setTargetAtTime(0, ac().currentTime, 0.15); setTimeout(() => { h.osc.stop(); h.noise.stop(); }, 600); } return; }
     if (hum) return;
     const a = ac(), gain = a.createGain(); gain.gain.value = 0; gain.connect(a.destination);
-    const osc = a.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 410;
+    const osc = a.createOscillator(); osc.type = 'sine'; osc.frequency.value = 115;
     const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
     osc.connect(lp).connect(gain);
     const buf = a.createBuffer(1, a.sampleRate, a.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = a.createBufferSource(); noise.buffer = buf; noise.loop = true;
     const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.8;
-    const ng = a.createGain(); ng.gain.value = 0.25;
+    const ng = a.createGain(); ng.gain.value = 0.08;
     noise.connect(bp).connect(ng).connect(gain);
     osc.start(); noise.start();
-    gain.gain.setTargetAtTime(volume * 0.035, a.currentTime, 0.4);
+    gain.gain.setTargetAtTime(volume * 0.003, a.currentTime, 0.4);
     hum = { osc, noise, gain };
   },
   get settings() { return { volume, muted }; },

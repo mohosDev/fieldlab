@@ -37,9 +37,9 @@ describe('SLAM device procedure', () => {
     expect(d.state).toBe('starting');
     run(d, TIMING.standstill + 0.2);
     expect(d.state).toBe('capturing'); expect(started).toBe(1);
-    expect(d.grabGcp({ id: 'GCP1', d: 0.8 })).toBe(false);
-    expect(d.grabGcp({ id: 'GCP1', d: 0.3 })).toBe(true);
-    run(d, TIMING.grabHold + 0.2, { ...still, placed: false });
+    expect(d.grabGcp({ id: 'GCP1', d: 0.8 }, still)).toBe(false);
+    expect(d.grabGcp({ id: 'GCP1', d: 0.3 }, still)).toBe(true);
+    run(d, TIMING.grabHold + 0.2, still);
     expect(gcps).toEqual(['GCP1']);
     run(d, 60, { ...still, placed: false, still: false });
     d.stop(); run(d, TIMING.check + 0.2);
@@ -65,4 +65,32 @@ describe('SLAM device procedure', () => {
     expect(d.ejectUsb()).toBe(false);
     run(d, 20); expect(d.projects.find((p) => p.id === 'P9')!.copied).toBe(true);
   });
+});
+
+it('Q15 boots the sensor from MASTER but requires a separate CAMERA press', () => {
+  const device = new SlamDevice(true);
+  expect(device.power('master')).toBe(true);
+  expect(device.camera).toBe(false);
+  expect(device.power('camera')).toBe(false);
+  expect(device.connectWifi(WIFI.ssid, WIFI.password)).toBe(false);
+  run(device, TIMING.masterBoot + .2);
+  expect(device.sensorReady).toBe(true);
+  expect(device.camera).toBe(false);
+  expect(device.power('camera')).toBe(true);
+  expect(device.camera).toBe(true);
+  expect(device.connectWifi(WIFI.ssid, WIFI.password)).toBe(true);
+  expect(device.power('master')).toBe(true);
+  expect([device.master, device.sensor, device.camera, device.wifi]).toEqual([false, false, false, false]);
+});
+
+ it('GCP confirmation requires the device on the mark and resets its hold after movement', () => {
+  const d = bootReady(); d.start('GCP procedure', still); run(d, TIMING.standstill + .2);
+  expect(d.grabGcp({ id: 'G1', d: .2 }, { ...still, placed: false })).toBe(false);
+  expect(d.current!.gcps).toEqual([]);
+  expect(d.grabGcp({ id: 'G1', d: .2 }, still)).toBe(true);
+  run(d, .5); run(d, .1, { ...still, still: false });
+  expect(d.current!.gcps).toEqual([]);
+  run(d, TIMING.grabHold + .2);
+  expect(d.current!.gcps).toEqual(['G1']);
+  expect(d.grabGcp({ id: 'G1', d: .2 }, still)).toBe(false);
 });

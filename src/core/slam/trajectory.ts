@@ -4,6 +4,15 @@ import { rng, gauss } from '../physics';
 
 export interface Pose { t: number; x: number; y: number; z: number; yaw: number }
 
+/** Admit registration only with well-distributed returns and overlap between adjacent sweeps. */
+export function supportsRegistration(sweep: { count: number; walls: number; cond: number }, pose: Pose, previous?: Pose) {
+  return sweep.count >= 150 && sweep.cond >= .08 && sweep.walls >= 75 && (!previous || (
+    Math.hypot(pose.x - previous.x, pose.y - previous.y, pose.z - previous.z) <= .5
+    && Math.abs(wrap(pose.yaw - previous.yaw)) <= Math.PI / 3
+    && pose.t - previous.t <= .65
+  ));
+}
+
 export interface DriftParams {
   yawWalkDeg: number;    // yaw random walk per √metre (1σ, degrees)
   turnScale: number;     // yaw error per radian turned
@@ -149,13 +158,17 @@ export function rmsError(a: Pose[], b: Pose[]) {
  * so stretches without a fix (indoors, under trees) keep drifting from the last good anchor.
  * shortcut: heading correction is taken from truth + noise at anchors (stands in for heading from successive fixes); a real system fuses GNSS in the pose graph.
  */
-export function applyGnss(est: Pose[], truth: Pose[], fixes: number[], seed = 7, hNoise = 0.015, vNoise = 0.03): Pose[] {
-  if (!fixes.length) return est.map((p) => ({ ...p }));
+export function applyGnss(est: Pose[], truth: Pose[], fixes: number[], seed = 7, hNoise = 0.015, vNoise = 0.03, headingNoise = 0.002): Pose[] {
+  return applySimulatedObservations(est, truth, fixes, seed, hNoise, vNoise, headingNoise);
+}
+
+/** Emulate noisy pose observations for the training scene. Each caller selects its own usable epochs. */
+export function applySimulatedObservations(est: Pose[], truth: Pose[], epochs: number[], seed: number, hNoise: number, vNoise: number, headingNoise: number): Pose[] {
   const r = rng(seed);
-  const idx = [...new Set(fixes)].sort((a, b) => a - b);
+  const idx = [...new Set(epochs)].filter(k => truth[k] && est[k]).sort((a, b) => a - b);
   const d = idx.map((k) => ({
     k, dx: truth[k].x + gauss(r) * hNoise - est[k].x, dy: truth[k].y + gauss(r) * vNoise - est[k].y,
-    dz: truth[k].z + gauss(r) * hNoise - est[k].z, dyaw: wrap(truth[k].yaw - est[k].yaw + gauss(r) * 0.002),
+    dz: truth[k].z + gauss(r) * hNoise - est[k].z, dyaw: wrap(truth[k].yaw - est[k].yaw + gauss(r) * headingNoise),
   }));
   return applyAnchors(est, d);
 }

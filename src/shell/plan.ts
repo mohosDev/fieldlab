@@ -1,3 +1,6 @@
+import { trainingBase } from '../devices/training-base';
+import { toCrs } from '../core/slam/georef';
+import { saveProject } from '../app/projects';
 // Planning: draw the walking route and place control points on a top view of the site.
 import * as THREE from 'three';
 import { $, fmtTime, type Ctx } from '../app/ctx';
@@ -9,7 +12,7 @@ const DEFAULT_AREAS = WORLDS_BY_DEVICE.slam[0].areas;
 
 export interface PlanReport { length: number; time: number; closed: boolean; indoor: boolean; gcps: number; hull: number; farGcps: string[]; warnings: { ok: boolean; text: string }[] }
 
-export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number, method: 'LOCAL' | 'GCP' | 'RTK' = 'GCP', mount: string | null = 'handheld', areas: Area[] = DEFAULT_AREAS, hullMin = 0.35): PlanReport {
+export function analysePlan(route: { x: number; z: number }[], gcps: { id: string; x: number; z: number }[], area: number, method: 'LOCAL' | 'GCP' | 'RTK' = 'GCP', _mount: string | null = 'handheld', areas: Area[] = DEFAULT_AREAS, hullMin = 0.35): PlanReport {
   let length = 0;
   for (let i = 1; i < route.length; i++) length += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
   const closed = route.length > 2 && Math.hypot(route[0].x - route[route.length - 1].x, route[0].z - route[route.length - 1].z) < 3;
@@ -32,13 +35,15 @@ export function analysePlan(route: { x: number; z: number }[], gcps: { id: strin
   w.push(closed ? { ok: true, text: 'المسار بيرجع لنقطة البداية (loop) ✓' } : { ok: false, text: 'المسار لازم يرجع لنقطة البداية عشان الـ loop closure.' });
   w.push(indoor ? { ok: true, text: 'المسار بيغطي كل الأماكن المطلوبة ✓' } : { ok: false, text: `المسار مش بيعدّي على: ${missing.map((a) => a.name).join('، ')}.` });
   if (method === 'GCP') {
-    w.push(gcps.length >= 4 ? { ok: true, text: `${gcps.length} نقاط تحكم ✓` } : { ok: false, text: `محتاج على الأقل 4 نقاط تحكم (عندك ${gcps.length}).` });
+    w.push(gcps.length >= 4 ? { ok: true, text: `${gcps.length} علامات. خصّص 3 على الأقل لـControl وواحدة مستقلة لـCheck.` }
+      : { ok: false, text: `وزّع 3 نقاط Control ونقطة Check مستقلة على الأقل. عندك ${gcps.length}.` });
     if (gcps.length >= 3) w.push(hull >= hullMin ? { ok: true, text: `توزيع النقاط بيغطي ${(hull * 100).toFixed(0)}% من المنطقة ✓` } : { ok: false, text: `النقاط متجمعة: بتغطي ${(hull * 100).toFixed(0)}% بس. وزّعها على الأطراف.` });
     if (farGcps.length) w.push({ ok: false, text: `النقاط ${farGcps.join('، ')} بعيدة عن المسار، مش هتعدي عليها.` });
+    w.push({ ok: true, text: 'وزّع العلامات حول الموقع، وراعِ اختلاف المناسيب لو فيه أسطح ثابتة وآمنة للرصد.' });
   } else if (method === 'RTK') {
-    w.push(mount === 'backpack' ? { ok: true, text: 'RTK على الظهر (backpack) ✓' } : { ok: false, text: 'RTK محتاج الجهاز على الظهر عشان هوائي الـ GNSS. ارجع التجهيز وغيّر طريقة الشيل.' });
+    w.push({ ok: true, text: 'RTK Handheld: اختر موضع Base مكشوفًا، ثم طابق إعدادات الراديو في الموقع.' });
     if (indoor) w.push({ ok: false, text: 'جوه المبنى مفيش FIX: الدريفت هيرجع لحد ما تطلع. قصّر الجزء الداخلي واقفله بـ loop.' });
-  } else w.push({ ok: false, text: 'LOCAL مش هيدّي إحداثيات المشروع، والبريفنج طالبها.' });
+  } else w.push({ ok: true, text: 'LOCAL يحفظ القياسات في مرجع محلي بالمتر.' });
   return { length, time: length / 1.0 + gcps.length * 15, closed, indoor, gcps: gcps.length, hull, farGcps, warnings: w };
 }
 
@@ -66,10 +71,20 @@ export function enterPlan(ctx: Ctx) {
   const m = ctx.mission!, VIEW = m.world.view, GATE = m.world.gate;
   topImage ??= renderTop(ctx);
   const cv = $<HTMLCanvasElement>('planCanvas'), g = cv.getContext('2d')!;
-  let mode: 'route' | 'gcp' = 'route';
-  const hist: ('route' | 'gcp')[] = [];
+  let mode: 'route' | 'gcp' | 'base' = 'route';
+  const hist: ('route' | 'gcp' | 'base')[] = [];
+  const previousBases: (typeof m.plan.base)[] = [];
+  const check = $<HTMLSelectElement>('planCheckPoint');
   if (!m.plan.route.length) m.plan.route.push({ ...GATE });
-  const paintMethod = () => $('planMethod').querySelectorAll<HTMLButtonElement>('button').forEach((x) => x.classList.toggle('on', x.dataset.v === m.plan.method));
+  const paintMethod = () => {
+    $('planMethod').querySelectorAll<HTMLButtonElement>('button').forEach(button => button.classList.toggle('on', button.dataset.v === m.plan.method));
+    const gcpButton = $('planMode').querySelector<HTMLButtonElement>('[data-v="gcp"]')!;
+    gcpButton.hidden = m.plan.method !== 'GCP';
+    $('planGcpRoles').hidden = m.plan.method !== 'GCP';
+    $('planMode').querySelector<HTMLButtonElement>('[data-v="base"]')!.hidden = m.plan.method !== 'RTK';
+    if ((mode === 'gcp' && m.plan.method !== 'GCP') || (mode === 'base' && m.plan.method !== 'RTK')) mode = 'route';
+    $('planMode').querySelectorAll<HTMLButtonElement>('button').forEach(button => button.classList.toggle('on', button.dataset.v === mode));
+  };
   $('planMethod').querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => { m.plan.method = b.dataset.v as 'GCP'; paintMethod(); draw(); }));
   paintMethod();
 
@@ -87,6 +102,28 @@ export function enterPlan(ctx: Ctx) {
     g.clearRect(0, 0, cv.width, cv.height);
     g.drawImage(topImage!, T.ox, T.oy, topImage!.width * T.s, topImage!.height * T.s);
     const d = devicePixelRatio;
+    // Estimated horizontal visibility along the planned path, clipped by walls.
+    const coverage = new Path2D();
+    const scanRay = new THREE.Raycaster();
+    scanRay.far = Math.min(m.device.slam!.maxRange, 12);
+    for (let index = 1; index < m.plan.route.length; index++) {
+      const from = m.plan.route[index - 1], to = m.plan.route[index];
+      const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 2));
+      for (let step = 0; step <= steps; step++) {
+        const fraction = step / steps;
+        const x = from.x + (to.x - from.x) * fraction, z = from.z + (to.z - from.z) * fraction;
+        const height = groundAt(ctx, x, z) + m.device.slam!.poleHeight;
+        for (let angle = 0; angle <= 64; angle++) {
+          const theta = angle * Math.PI * 2 / 64;
+          scanRay.set(new THREE.Vector3(x, height, z), new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta)));
+          const distance = scanRay.intersectObject(ctx.site, true)[0]?.distance ?? scanRay.far;
+          const point = toPx(x + Math.cos(theta) * distance, z + Math.sin(theta) * distance);
+          if (angle === 0) coverage.moveTo(point.x, point.y); else coverage.lineTo(point.x, point.y);
+        }
+        coverage.closePath();
+      }
+    }
+    g.fillStyle = '#46c49a35'; g.fill(coverage);
     // route
     g.lineJoin = 'round'; g.lineCap = 'round';
     for (const [col, wid] of [['#0b0b0b', 9], ['#b8f03c', 5]] as const) {
@@ -104,31 +141,59 @@ export function enterPlan(ctx: Ctx) {
     g.fillStyle = '#0b0b0b'; g.fillRect(s0.x - 9 * d, s0.y - 9 * d, 18 * d, 18 * d);
     g.fillStyle = '#fff'; g.font = `${11 * d}px IBM Plex Sans Arabic`; g.textAlign = 'center'; g.fillText('بداية', s0.x, s0.y + 24 * d);
     // GCPs
-    for (const p of m.plan.gcps) {
+    for (const p of m.plan.method === 'GCP' ? m.plan.gcps : []) {
       const q = toPx(p.x, p.z);
-      g.fillStyle = '#fff'; g.strokeStyle = '#0b0b0b'; g.lineWidth = 2 * d;
+      g.fillStyle = p.id === m.plan.checkPointId ? '#8dc2ff' : '#fff'; g.strokeStyle = '#0b0b0b'; g.lineWidth = 2 * d;
       g.beginPath(); g.moveTo(q.x, q.y - 11 * d); g.lineTo(q.x + 10 * d, q.y + 7 * d); g.lineTo(q.x - 10 * d, q.y + 7 * d); g.closePath(); g.fill(); g.stroke();
       g.fillStyle = '#0b0b0b'; g.font = `600 ${12 * d}px IBM Plex Mono`; g.fillText(p.id, q.x, q.y - 15 * d);
     }
+    if (m.plan.method === 'RTK' && m.plan.base) {
+      const b = m.plan.base, q = toPx(b.x, b.z);
+      g.fillStyle = '#237aff'; g.fillRect(q.x - 5 * d, q.y - 5 * d, 10 * d, 10 * d);
+      g.fillStyle = '#fff'; g.fillText('BASE', q.x, q.y - 10 * d);
+      $('planBaseInfo').textContent = `BASE · E ${b.e.toFixed(3)} · N ${b.n.toFixed(3)} · H ${b.h.toFixed(3)}`;
+    } else $('planBaseInfo').textContent = '';
+    if (m.plan.method === 'GCP') {
+      check.replaceChildren(new Option('اختر من العلامات على الخريطة', ''), ...m.plan.gcps.map(point => new Option(point.id, point.id)));
+      check.value = m.plan.checkPointId ?? '';
+      const count = m.plan.gcps.length - Number(!!m.plan.checkPointId);
+      $('planRoleCount').textContent = `${count} للربط · ${m.plan.checkPointId ? '1 للتحقق' : 'لم تُحدد نقطة تحقق'}`;
+    }
     const r = analysePlan(m.plan.route, m.plan.gcps, m.world.area, m.plan.method, m.prep.mount, m.world.areas, m.world.hullMin);
     $('planStats').innerHTML = `<div><dt>طول المسار</dt><dd>${r.length.toFixed(0)} m</dd></div><div><dt>الوقت المتوقع</dt><dd>${fmtTime(r.time)}</dd></div>
-      <div><dt>نقاط التحكم</dt><dd>${r.gcps}</dd></div><div><dt>الذاكرة</dt><dd>${((r.time / 60) * m.device.slam!.mbPerMin).toFixed(0)} MB</dd></div>`;
+      ${m.plan.method === 'GCP' ? `<div><dt>نقاط التحكم</dt><dd>${r.gcps}</dd></div>` : ''}<div><dt>الذاكرة</dt><dd>${((r.time / 60) * m.device.slam!.mbPerMin).toFixed(0)} MB</dd></div>`;
     $('planWarn').innerHTML = r.warnings.map((w) => `<li class="${w.ok ? 'good' : ''}">${w.text}</li>`).join('');
   }
 
   cv.onclick = (e) => {
     const r = cv.getBoundingClientRect();
     const p = toWorld((e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio);
+    if (p.x < VIEW.x0 || p.x > VIEW.x1 || p.z < VIEW.z0 || p.z > VIEW.z1) return;
     if (mode === 'route') m.plan.route.push(p);
-    else m.plan.gcps.push({ id: `GCP${m.plan.gcps.length + 1}`, x: p.x, z: p.z, y: groundAt(ctx, p.x, p.z) });
+    else if (mode === 'base') {
+      const y = groundAt(ctx, p.x, p.z);
+      const roof = ctx.walls.raycastFirst(new THREE.Ray(new THREE.Vector3(p.x, y + .3, p.z), new THREE.Vector3(0, 1, 0)), THREE.DoubleSide);
+      if (roof && roof.distance < 20) { ctx.toast('اختر موقعًا مكشوفًا للمحطة.'); return; }
+      previousBases.push(m.plan.base); m.plan.base = trainingBase(p.x, y, p.z);
+    } else {
+      const y = groundAt(ctx, p.x, p.z);
+      m.plan.gcps.push({ reference: toCrs({ ...p, y }), id: `GCP${m.plan.gcps.length + 1}`, x: p.x, z: p.z, y });
+    }
     hist.push(mode); draw();
   };
   $('planMode').querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => {
     mode = b.dataset.v as typeof mode; $('planMode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
   }));
-  $('planUndo').onclick = () => { const k = hist.pop(); if (k === 'route' && m.plan.route.length > 1) m.plan.route.pop(); if (k === 'gcp') m.plan.gcps.pop(); draw(); };
-  $('planClear').onclick = () => { m.plan.route = [{ ...GATE }]; m.plan.gcps = []; hist.length = 0; draw(); };
-  $('toField').onclick = () => ctx.go('field');
+  check.onchange = () => { m.plan.checkPointId = check.value || undefined; draw(); };
+  $('planUndo').onclick = () => {
+    const k = hist.pop();
+    if (k === 'route' && m.plan.route.length > 1) m.plan.route.pop();
+    if (k === 'gcp' && m.plan.gcps.pop()?.id === m.plan.checkPointId) m.plan.checkPointId = undefined;
+    if (k === 'base') m.plan.base = previousBases.pop();
+    draw();
+  };
+  $('planClear').onclick = () => { m.plan.route = [{ ...GATE }]; m.plan.gcps = []; m.plan.checkPointId = undefined; m.plan.base = undefined; hist.length = 0; previousBases.length = 0; draw(); };
+  $('toField').onclick = () => { if (m.plan.method === 'RTK' && !m.plan.base) { ctx.toast('حدد مكان Base على الخريطة أولًا.'); return; } void saveProject(m).catch(() => ctx.toast('تعذّر حفظ الخطة')); ctx.go('field'); };
   window.onresize = () => { T = fit(); draw(); };
   requestAnimationFrame(() => { T = fit(); draw(); });
 }

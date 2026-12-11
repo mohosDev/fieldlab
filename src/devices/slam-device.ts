@@ -1,3 +1,4 @@
+import { BASE_RADIO, type TrainingBase } from './training-base';
 // SLAM Scanner operating procedure, as a pure state machine (no DOM, no three.js) so it can be unit-tested.
 // Ported from the SLAM Scanner Lab capture machine and tightened:
 // power MASTER → SENSOR → CAMERA, phone over the device Wi-Fi, Init System on the ground,
@@ -22,12 +23,14 @@ export const USBS: Usb[] = [
 ];
 
 export class SlamDevice {
+  constructor(readonly integratedPower = false) {}
   clock = 0;
   master = false; sensor = false; camera = false;
   masterAt = 0; sensorAt = 0;
   wifi = false; initialized = false;
   state: State = 'off';
   config = { mode: 'GCP' as Mode, camera: true, gnss: false, carry: 'handheld' as 'handheld' | 'backpack' };
+  baseRadioReady = false;
   battery = 100; storageMB = 256_000;
   rtk = { fix: 0 as 0 | 1 | 4 | 5, sats: 0, hdop: 99, corrections: false, held: 0, everFixed: false };
   timer = 0;                 // seconds left in the current timed step
@@ -47,12 +50,13 @@ export class SlamDevice {
   get sensorReady() { return this.sensor && this.clock - this.sensorAt >= TIMING.sensorWarm; }
 
   power(which: 'master' | 'sensor' | 'camera') {
+    if (this.integratedPower && which === 'sensor') return this.no('حساسات Q15 تعمل من MASTER، والكاميرا لها مفتاح CAMERA مستقل.');
     if (this.busy) return this.no('وقّف المشروع واستنى خلاص العملية قبل ما تطفي أي حاجة.');
     if (which === 'master') {
       if (this.master) {
-        if (this.sensor || this.camera) return this.no('الإطفاء بالعكس: CAMERA ثم SENSOR ثم MASTER.');
-        this.master = false; this.wifi = false; this.initialized = false; this.state = 'off'; this.hint = 'الجهاز مطفي.';
-      } else { this.master = true; this.masterAt = this.clock; this.state = 'booting'; this.hint = `MASTER اشتغل. استنى ${TIMING.masterBoot} ثواني وبعدين SENSOR.`; }
+        if (!this.integratedPower && (this.sensor || this.camera)) return this.no('الإطفاء بالعكس: CAMERA ثم SENSOR ثم MASTER.');
+        this.master = false; if (this.integratedPower) { this.sensor = false; this.camera = false; } this.wifi = false; this.initialized = false; this.state = 'off'; this.hint = 'الجهاز مطفي.';
+      } else { this.master = true; this.masterAt = this.clock; this.state = 'booting'; this.hint = this.integratedPower ? 'جارٍ تشغيل Q15…' : `MASTER اشتغل. استنى ${TIMING.masterBoot} ثواني وبعدين SENSOR.`; }
     } else if (which === 'sensor') {
       if (this.sensor) { if (this.camera) return this.no('اطفي CAMERA قبل SENSOR.'); this.sensor = false; this.state = 'booting'; this.initialized = false; }
       else {
@@ -61,14 +65,14 @@ export class SlamDevice {
       }
     } else {
       if (this.camera) { this.camera = false; this.initialized = false; }
-      else { if (!this.sensorReady) return this.no('CAMERA بعد ما الـ SENSOR يجهز.'); this.camera = true; this.hint = `اتصل من الموبايل بشبكة ${WIFI.ssid}.`; }
+      else { if (!this.sensorReady) return this.no(this.integratedPower ? 'استنى MASTER يكمّل التشغيل قبل CAMERA.' : 'CAMERA بعد ما الـ SENSOR يجهز.'); this.camera = true; this.hint = `اتصل من الموبايل بشبكة ${WIFI.ssid}.`; }
     }
     this.say(`${which.toUpperCase()} ${this[which] ? 'ON' : 'OFF'}`);
     return true;
   }
 
   connectWifi(ssid: string, password: string) {
-    if (!this.sensorReady) return this.no('الشبكة بتظهر بعد ما MASTER و SENSOR يجهزوا.');
+    if (!this.sensorReady) return this.no(this.integratedPower ? 'الشبكة بتظهر بعد ما MASTER يجهز.' : 'الشبكة بتظهر بعد ما MASTER و SENSOR يجهزوا.');
     if (ssid !== WIFI.ssid) return this.no('دي مش شبكة الجهاز.');
     if (password !== WIFI.password) return this.no('الباسورد غلط (مكتوب في دليل الجهاز).');
     this.wifi = true; this.hint = 'حط الجهاز على الأرض، واثبت، واضغط Init System.';
@@ -78,12 +82,33 @@ export class SlamDevice {
 
   setMode(mode: Mode) {
     if (this.busy) return this.no('وقّف المشروع قبل ما تغيّر طريقة العمل.');
-    this.config.mode = mode; this.config.gnss = mode === 'RTK'; this.config.carry = mode === 'RTK' ? 'backpack' : 'handheld';
+    this.config.mode = mode; this.config.gnss = mode === 'RTK' && !this.integratedPower;
+    this.config.carry = 'handheld'; this.baseRadioReady = false;
     this.initialized = false; this.rtk.corrections = false;
     this.say(`Mode ${mode} · ${this.config.carry} · GNSS ${this.config.gnss ? 'ON' : 'OFF'}`);
     return true;
   }
   setCamera(on: boolean) { if (this.busy) return this.no('الإعدادات مقفولة أثناء المشروع.'); this.config.camera = on; this.initialized = false; return true; }
+
+  configureBase(base: TrainingBase | undefined, frequency: string, protocol: string) {
+    if (this.busy || this.config.mode !== 'RTK') return false;
+    this.baseRadioReady = !!base && frequency === BASE_RADIO.frequency && protocol === BASE_RADIO.protocol;
+    this.rtk.corrections = this.config.gnss && this.baseRadioReady;
+    this.rtk.held = 0;
+    this.rtk.fix = 0;
+    this.rtk.everFixed = false;
+    return this.baseRadioReady;
+  }
+
+  setGnss(on: boolean) {
+    if (this.config.mode !== 'RTK' || this.busy) return false;
+    if (on && (!this.wifi || !this.baseRadioReady)) return this.no('اضبط تردد وبروتوكول المحطة من Base APP أولًا.');
+    this.config.gnss = on;
+    this.rtk.corrections = on;
+    this.rtk.held = 0;
+    this.rtk.fix = 0;
+    return true;
+  }
 
   connectCorrections() {
     if (!this.wifi) return this.no('اتصل بالجهاز الأول.');
@@ -105,7 +130,7 @@ export class SlamDevice {
     if (!this.wifi) return this.no('الموبايل مش متصل بالجهاز.');
     if (!this.initialized || this.state !== 'ready') return this.no('اعمل Init System الأول.');
     if (!name.trim()) return this.no('اكتب اسم المشروع.');
-    if (this.config.gnss && this.rtk.fix !== 4) return this.no('استنى RTK FIX (4) قبل Start.');
+    if (this.config.mode === 'RTK' && this.rtk.fix !== 4) return this.no('استنى RTK FIX (4) قبل Start.');
     if (!env.placed || !env.still) return this.no('ابدأ والجهاز على الأرض ثابت.');
     if (this.battery < 5 || this.storageMB < 500) return this.no('البطارية أو الذاكرة مش كفاية.');
     this.current = { id: `P${this.projects.length + 1}`, name: name.trim(), seconds: 0, sizeMB: 0, gcps: [], camera: this.config.camera && this.camera, mode: this.config.mode, copied: false };
@@ -114,10 +139,12 @@ export class SlamDevice {
     return true;
   }
 
-  grabGcp(near: { id: string; d: number } | null) {
+  grabGcp(near: { id: string; d: number } | null, env: Env) {
     if (this.state !== 'capturing') return this.no('Grab GCP متاح أثناء التسجيل بس.');
     if (this.config.mode !== 'GCP') return this.no(`Grab GCP مش مستخدم في Mode ${this.config.mode}.`);
     if (!near || near.d > GRAB_RADIUS) return this.no(`قرّب من العلامة لأقل من ${GRAB_RADIUS * 100} سم.`);
+    if (!this.wifi) return this.no('اتصل بالجهاز قبل تأكيد Grab GCP.');
+    if (!env.placed || !env.still) return this.no('ضع الجهاز على النقطة واثبت قبل Grab GCP.');
     if (this.current!.gcps.includes(near.id)) return this.no(`${near.id} متسجلة قبل كده.`);
     this.grab = { id: near.id }; this.state = 'grabbing'; this.timer = TIMING.grabHold; this.hint = 'نزّل الجهاز على العلامة واثبت…';
     return true;
@@ -147,7 +174,7 @@ export class SlamDevice {
 
   tick(dt: number, env: Env) {
     this.clock += dt;
-    if (this.state === 'booting' && this.master && !this.sensor && this.clock - this.masterAt >= TIMING.masterBoot) { this.state = 'powered'; this.hint = 'شغّل SENSOR.'; }
+    if (this.state === 'booting' && this.master && !this.sensor && this.clock - this.masterAt >= TIMING.masterBoot) { this.state = 'powered'; if (this.integratedPower) { this.sensor = true; this.sensorAt = this.clock - TIMING.sensorWarm; this.hint = `اتصل بشبكة ${WIFI.ssid} من الهاتف.`; } else this.hint = 'شغّل SENSOR.'; }
     if (this.state === 'warming' && this.sensorReady) { this.state = 'powered'; this.hint = 'شغّل CAMERA واتصل من الموبايل.'; }
     // GNSS: needs open sky + corrections; fixes after holding for a while
     if (this.master && this.config.gnss) {
@@ -161,7 +188,7 @@ export class SlamDevice {
     } else this.rtk = { fix: 0, sats: 0, hdop: 99, corrections: this.rtk.corrections, held: 0, everFixed: false };
 
     const timed = this.state === 'initializing' || this.state === 'starting' || this.state === 'grabbing';
-    if (timed && (!env.still || (this.state !== 'grabbing' && !env.placed))) {
+    if (timed && (!env.still || !env.placed)) {
       const full = this.state === 'initializing' ? TIMING.init : this.state === 'starting' ? TIMING.standstill : TIMING.grabHold;
       if (this.timer < full - 0.05) { this.errors++; this.hint = 'اتحركت! العدّاد بدأ من الأول.'; this.say(this.hint, true); }
       this.timer = full;

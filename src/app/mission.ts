@@ -1,27 +1,48 @@
 // One mission = one job, from kit check to delivered data. Every screen reads and writes this.
 import { Trajectory, type LoopClosure, type Pose } from '../core/slam/trajectory';
-import type { Fit } from '../core/slam/georef';
+import type { TrainingBase } from '../devices/training-base';
+import type { ProcessingResult } from '../office/processing';
+import type { ENH, Fit } from '../core/slam/georef';
 import type { Device, WorldInfo } from '../devices/catalog';
 import type { SlamDevice } from '../devices/slam-device';
 
-export const MAX_POINTS = 3_000_000; // shortcut: in-memory cap per mission; stream to IndexedDB for longer jobs
+export const MAX_POINTS = 6_000_000; // shortcut: in-memory cap per mission; stream to IndexedDB for longer jobs
 
-export interface Gcp { id: string; x: number; z: number; y: number }
+export interface Gcp { reference?: ENH; id: string; x: number; z: number; y: number }
 export interface GcpObs { id: string; pose: number }
 
 /** Point cloud kept in the sensor frame + the pose it was seen from, so any trajectory can re-place it. */
 export class SweepCloud {
-  local = new Float32Array(MAX_POINTS * 3);
-  intensity = new Float32Array(MAX_POINTS);
-  pose = new Uint32Array(MAX_POINTS);
-  dyn = new Uint8Array(MAX_POINTS); // 1 = return from a moving object (person): ghosting
+  local = new Float32Array(0);
+  intensity = new Float32Array(0);
+  pose = new Uint32Array(0);
+  // 1 = moving object, 2 = operable door (absent from the static reference geometry).
+  dyn = new Uint8Array(0);
+  rgb?: Uint8Array;
   count = 0;
-  add(data: Float32Array, n: number, poseIndex: number, dyn?: Uint8Array) {
+  reserve(required: number) {
+    if (required <= this.pose.length) return;
+    const size = Math.min(MAX_POINTS, Math.max(required, Math.ceil(this.pose.length * 1.5), 16_384));
+    const local = new Float32Array(size * 3), intensity = new Float32Array(size);
+    const pose = new Uint32Array(size), dyn = new Uint8Array(size);
+    local.set(this.local); intensity.set(this.intensity); pose.set(this.pose); dyn.set(this.dyn);
+    this.local = local; this.intensity = intensity; this.pose = pose; this.dyn = dyn;
+    if (this.rgb) {
+      const rgb = new Uint8Array(size * 3);
+      rgb.set(this.rgb); this.rgb = rgb;
+    }
+  }
+  add(data: Float32Array, n: number, poseIndex: number, dyn?: Uint8Array, rgb?: Uint8Array) {
     const k = Math.min(n, MAX_POINTS - this.count);
+    this.reserve(this.count + k);
     for (let j = 0; j < k; j++) {
       const i = this.count + j;
       this.local[3 * i] = data[4 * j]; this.local[3 * i + 1] = data[4 * j + 1]; this.local[3 * i + 2] = data[4 * j + 2];
       this.intensity[i] = data[4 * j + 3]; this.pose[i] = poseIndex; this.dyn[i] = dyn ? dyn[j] : 0;
+    }
+    if (rgb && k) {
+      this.rgb ??= new Uint8Array(this.local.length);
+      this.rgb.set(rgb.subarray(0, k * 3), this.count * 3);
     }
     this.count += k;
     return k;
@@ -42,12 +63,15 @@ export interface Mission {
   world: WorldInfo;
   scenario: string;
   prep: { battery: boolean; storage: boolean; mount: 'handheld' | 'backpack' | null; assembled: boolean };
-  plan: { route: { x: number; z: number }[]; gcps: Gcp[]; method: 'LOCAL' | 'GCP' | 'RTK' };
+  plan: { base?: TrainingBase; checkPointId?: string; route: { x: number; z: number }[]; gcps: Gcp[]; method: 'LOCAL' | 'GCP' | 'RTK' };
   field: {
     traj: Trajectory; loops: LoopClosure[]; obs: GcpObs[]; cloud: SweepCloud;
     startedAt: number; duration: number; fastSteps: number; imuOk: boolean; batteryUsed: number;
     device: SlamDevice | null; procErrors: number; camera: boolean; gnssFix: number[]; envChanges: number;
+    registration?: number[];
   };
+  usb?: { label: string; copiedAt: number };
+  processing?: ProcessingResult;
   office: { optimized: Pose[] | null; fit: Fit | null; gcpRole: Record<string, 'control' | 'check' | 'off'>; adjusted: boolean; volumes: Record<number, number>; cleaned: boolean };
 }
 
@@ -56,7 +80,7 @@ export function newMission(project: string, device: Device, world: WorldInfo, sc
     project, device, world, scenario,
     prep: { battery: false, storage: false, mount: null, assembled: false },
     plan: { route: [], gcps: [], method: 'GCP' },
-    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [], envChanges: 0 },
+    field: { traj: new Trajectory(Date.now() % 100000), loops: [], obs: [], cloud: new SweepCloud(), startedAt: 0, duration: 0, fastSteps: 0, imuOk: false, batteryUsed: 0, device: null, procErrors: 0, camera: false, gnssFix: [], envChanges: 0, registration: [] },
     office: { optimized: null, fit: null, gcpRole: {}, adjusted: false, volumes: {}, cleaned: false },
   };
 }

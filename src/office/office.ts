@@ -1,4 +1,6 @@
+import { downloadMissionLas } from './delivery';
 // Office stages: data transfer, processing (optimization + georeferencing), export, report.
+import { openCloudViewer } from './cloud-viewer';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { $, fmtTime, type Ctx } from '../app/ctx';
@@ -9,41 +11,10 @@ import { writeLas } from '../core/formats/las';
 import { writePly, writeDxfPoints } from '../core/formats/ply-dxf';
 import { PILES, pileVolume } from '../world/site';
 import { rng, gauss } from '../core/physics';
-import { gcpMeasured } from '../field/field';
+import { gcpMeasured } from '../core/slam/control-observation';
+import { ACCEPTANCE_M, controlReference, retained } from './processing';
 import { sfx } from '../ui/audio';
-import { USBS } from '../devices/slam-device';
 import { inArea, type Area } from '../devices/catalog';
-
-// ---------- transfer ----------
-export function enterTransfer(ctx: Ctx) {
-  const m = ctx.mission!, dev = m.field.device;
-  $<HTMLButtonElement>('toOffice').disabled = true;
-  $('toOffice').onclick = () => ctx.go('office');
-  if (!dev) { $<HTMLButtonElement>('toOffice').disabled = false; return; }
-  const pick = new Set(dev.projects.filter((p) => !p.copied).map((p) => p.id));
-  const env = { still: true, placed: true, outdoor: false, x: 0, z: 0 };
-  const paint = () => {
-    $('xferUsb').innerHTML = USBS.map((u, i) => `<button class="chip ${dev.usb?.label === u.label ? 'on' : ''}" data-u="${i}">${u.label} · ${u.format}</button>`).join('');
-    $('xferUsb').querySelectorAll<HTMLButtonElement>('[data-u]').forEach((b) => (b.onclick = () => { dev.insertUsb(USBS[+b.dataset.u!]); paint(); }));
-    $('xferProjects').innerHTML = dev.projects.map((p) => `<li><label><input type="checkbox" data-p="${p.id}" ${pick.has(p.id) ? 'checked' : ''}> ${p.name}</label><span>${(p.sizeMB / 1024).toFixed(2)} GB · ${p.camera ? 'LiDAR+Camera' : 'LiDAR'}${p.copied ? ' · ✓ copied' : ''}</span></li>`).join('');
-    $('xferProjects').querySelectorAll<HTMLInputElement>('[data-p]').forEach((c) => (c.onchange = () => { c.checked ? pick.add(c.dataset.p!) : pick.delete(c.dataset.p!); }));
-    $('xferInfo').textContent = dev.usb ? `${dev.usb.label} · ${dev.usb.format} · فاضي ${(dev.usb.freeMB / 1024).toFixed(1)} GB` : 'مفيش وحدة تخزين متوصلة';
-  };
-  dev.on = { message: (t, ok) => { ctx.toast(t); ok ? sfx.beep() : sfx.warn(); } };
-  $('xferCopy').onclick = () => { dev.copy([...pick]); paint(); };
-  $('xferEject').onclick = () => { if (dev.ejectUsb()) paint(); };
-  ($('xferBar') as HTMLElement).style.width = '0%';
-  paint();
-  ctx.frame = (dt) => {
-    const was = dev.state;
-    dev.tick(dt, env);
-    if (dev.state === 'copying' || was === 'copying') ($('xferBar') as HTMLElement).style.width = `${dev.copyProgress * 100}%`;
-    if (was === 'copying' && dev.state !== 'copying') {
-      paint(); m.field.procErrors = dev.errors;
-      if (dev.projects.some((p) => p.copied)) { sfx.success(); $<HTMLButtonElement>('toOffice').disabled = false; }
-    }
-  };
-}
 
 /** Surveyed coordinates of a GCP: truth + GNSS RTK noise (1 cm H, 2 cm V), deterministic per point. */
 export function knownCoord(id: string, g: { x: number; y: number; z: number }): ENH {
@@ -56,13 +27,17 @@ export function knownCoord(id: string, g: { x: number; y: number; z: number }): 
 let orbit: OrbitControls | null = null;
 export function enterOffice(ctx: Ctx) {
   const m = ctx.mission!, f = m.field;
+  $('backProcessing').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('transfer'); };
+  $('officeViewer').onclick = () => openCloudViewer(ctx);
   const { scene, camera, site } = ctx;
   scene.getObjectByName('fieldDress')?.removeFromParent();
   scene.getObjectByName('officeDress')?.removeFromParent();
   const dress = new THREE.Group(); dress.name = 'officeDress'; scene.add(dress);
   site.visible = false; scene.getObjectByName('sky')!.visible = false; scene.background = new THREE.Color(0x111111);
 
-  const n = f.cloud.count;
+  const certified = !!m.processing;
+  const sampleStride = certified ? Math.max(1, Math.ceil(f.cloud.count / 180_000)) : 1;
+  const n = Math.ceil(f.cloud.count / sampleStride);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -74,9 +49,10 @@ export function enterOffice(ctx: Ctx) {
   const refresh = () => {
     const poses = bestPoses(m), pos = geo.attributes.position as THREE.BufferAttribute, cc = geo.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < n; i++) {
-      f.cloud.place(i, poses, tmp); if (m.office.cleaned && f.cloud.dyn[i]) tmp.y = -9999; pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
+      const raw = i * sampleStride;
+      f.cloud.place(raw, poses, tmp); if ((m.office.cleaned && f.cloud.dyn[raw] === 1) || (m.processing && !retained(m, raw, m.processing.options))) tmp.y = -9999; pos.setXYZ(i, tmp.x, tmp.y, tmp.z);
       if (secOn) { if (Math.abs(tmp.y - secH) < SEC_HALF) col.setRGB(0.72, 0.94, 0.24); else col.setRGB(0.22, 0.22, 0.24); }
-      else if (colorBy === 'intensity') { const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
+      else if (colorBy === 'intensity') { const v = f.cloud.intensity[raw]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.2 + v * 0.8); }
       else col.setHSL(0.66 - Math.min(1, Math.max(0, tmp.y / 9)) * 0.66, 0.8, 0.5);
       cc.setXYZ(i, col.r, col.g, col.b);
     }
@@ -128,12 +104,13 @@ export function enterOffice(ctx: Ctx) {
       <div><dt>Loop closures</dt><dd>${f.loops.length}</dd></div><div><dt>Misclosure</dt><dd>${(misclosure(bestPoses(m)) * 100).toFixed(1)} cm</dd></div>`;
   };
   trajStats();
-  const ghosts = f.cloud.dyn.subarray(0, n).reduce((a, v) => a + v, 0);
-  $('cleanTip').hidden = $('ofClean').hidden = !ghosts;
+  const ghosts = f.cloud.dyn.subarray(0, f.cloud.count).reduce((a, v) => a + Number(v === 1), 0);
+  $('cleanTip').hidden = $('ofClean').hidden = certified || !ghosts;
   // shortcut: removal uses the simulator's knowledge of which returns hit people; real tools detect them by visibility conflicts between passes
   $('ofClean').onclick = () => { m.office.cleaned = true; refresh(); sfx.success(); ctx.toast(`✓ اتشال ${ghosts.toLocaleString('en')} نقطة من أجسام متحركة`); };
   const method = m.plan.method;
   $('runOpt').onclick = () => {
+    if (m.processing) return ctx.toast('أعد المعالجة من مرحلة الاستيراد لتغيير الحل المعتمد.');
     if (method === 'RTK') {
       if (!f.gnssFix.length) return ctx.toast('مفيش ولا لحظة RTK FIX في الرفع، فالـ GNSS مش هيصلّح حاجة');
       const base = f.loops.length ? applyLoopClosures(f.traj.est, f.traj.truth, f.loops) : f.traj.est;
@@ -152,7 +129,7 @@ export function enterOffice(ctx: Ctx) {
 
   // GCP georeferencing: Control points drive the fit (and the trajectory adjustment); Check points only verify it
   for (const o of f.obs) m.office.gcpRole[o.id] ??= 'control';
-  const known = (id: string) => knownCoord(id, m.plan.gcps.find((g) => g.id === id)!);
+  const known = (id: string) => controlReference(m.plan.gcps.find(g => g.id === id)!);
   const withRole = (r: string) => f.obs.map((o, k) => ({ o, k })).filter(({ o }) => m.office.gcpRole[o.id] === r);
   const residual = (k: number, id: string) => {
     const q = apply(m.office.fit!, gcpMeasured(m, k, bestPoses(m))), t = known(id);
@@ -176,6 +153,7 @@ export function enterOffice(ctx: Ctx) {
           <td>${r ? cm(r.de) : '—'}</td><td>${r ? cm(r.dn) : '—'}</td><td>${r ? cm(r.dh) : '—'}</td><td class="${cls}">${r ? cm(r.d3) : '—'}</td></tr>`;
       }).join('') : `<tr><td colspan="6">ما سجلتش أي نقطة تحكم في الميدان</td></tr>`);
     $('gcpTable').querySelectorAll<HTMLSelectElement>('select').forEach((c) => (c.onchange = () => {
+      if (certified) { renderGcp(); return ctx.toast('عدّل أدوار النقاط من شاشة الاستيراد.'); }
       m.office.gcpRole[c.dataset.g!] = c.value as 'control'; m.office.fit = null;
       if (m.office.adjusted) { m.office.adjusted = false; m.office.optimized = preAdjust; refresh(); } // roles changed: undo the adjustment
       renderGcp();
@@ -191,12 +169,13 @@ export function enterOffice(ctx: Ctx) {
   };
   let preAdjust: Pose[] | null = null;
   $('runFit').onclick = () => {
+    if (m.processing) return ctx.toast('غيّر توزيع Control وCheck من شاشة الاستيراد وأعد المعالجة.');
     if (withRole('control').length < 3) return ctx.toast('محتاج 3 نقاط Control على الأقل');
     computeFit(); renderGcp(); sfx.success();
     ctx.toast(withRole('check').length ? '✓ الربط اتحسب. بص على RMS Check: ده الرقم اللي بيقول الدقة الحقيقية' : '✓ الربط اتحسب. من غير Check points مفيش تحقق مستقل من الدقة');
   };
   $('runAdj').onclick = () => {
-    if (!m.office.fit || m.office.adjusted) return;
+    if (certified || !m.office.fit || m.office.adjusted) return;
     // each control point says where the device really was at that moment → re-solve the pose graph with those as constraints
     const poses = bestPoses(m), fit = m.office.fit;
     const anchors = withRole('control').map(({ o, k }) => {
@@ -277,10 +256,13 @@ export function enterOffice(ctx: Ctx) {
   // ghosts out (once cleaned) and, if asked, only what's inside the project limits
   const exportable = () => {
     const V = m.world.view, crop = $<HTMLInputElement>('exCrop').checked, pa = P();
-    return [...Array(n).keys()].filter((i) => !(m.office.cleaned && f.cloud.dyn[i]) && (!crop || (pa.getX(i) > V.x0 && pa.getX(i) < V.x1 && pa.getZ(i) > V.z0 && pa.getZ(i) < V.z1)));
+    return [...Array(n).keys()].filter((i) => pa.getY(i) > -50 && (!crop || (pa.getX(i) > V.x0 && pa.getX(i) < V.x1 && pa.getZ(i) > V.z0 && pa.getZ(i) < V.z1)));
   };
+  const allowDelivery = m.device.id !== 'slam' || !!m.processing?.accepted;
+  ['exLas', 'exPly', 'exDxf', 'exTraj', 'toReport'].forEach(id => { $<HTMLButtonElement>(id).disabled = !allowDelivery; });
   const safeName = m.project.replace(/[^\w؀-ۿ-]+/g, '_');
   $('exLas').onclick = () => {
+    if (m.device.id === 'slam') return downloadMissionLas(m);
     const poses = bestPoses(m), fit = m.office.fit;
     const keep = exportable(), k = keep.length;
     const e = new Float64Array(k), nn = new Float64Array(k), h = new Float64Array(k), it = new Float32Array(k);
@@ -292,21 +274,24 @@ export function enterOffice(ctx: Ctx) {
     download(writeLas({ e, n: nn, h, intensity: it, count: k }), `${safeName}${fit ? '_georef' : '_local'}.las`, 'application/octet-stream');
   };
   $('exPly').onclick = () => {
+    if (!allowDelivery) return;
     const keep = exportable(), k = keep.length, x = new Float64Array(k), y = new Float64Array(k), z = new Float64Array(k), it = new Float32Array(k), poses = bestPoses(m);
-    keep.forEach((i, j) => { f.cloud.place(i, poses, tmp); const q = toOut(tmp); x[j] = q.x; y[j] = q.y; z[j] = q.z; it[j] = f.cloud.intensity[i]; });
+    keep.forEach((i, j) => { const raw = i * sampleStride; f.cloud.place(raw, poses, tmp); const q = toOut(tmp); x[j] = q.x; y[j] = q.y; z[j] = q.z; it[j] = f.cloud.intensity[raw]; });
     download(writePly(x, y, z, it, k), `${safeName}${m.office.fit ? '_georef' : '_local'}.ply`, 'application/octet-stream');
   };
   $('exDxf').onclick = () => {
+    if (!allowDelivery) return;
     const pa = P(), rows = slice().map((i) => toOut({ x: pa.getX(i), y: pa.getY(i), z: pa.getZ(i) }));
     if (!rows.length) return ctx.toast('القطاع فاضي: غيّر الارتفاع');
     download(writeDxfPoints(rows), `${safeName}_section_${secH.toFixed(2)}m.dxf`, 'application/dxf');
   };
   $('exTraj').onclick = () => {
+    if (!allowDelivery) return;
     const fit = m.office.fit;
     const rows = bestPoses(m).map((p) => { const q = fit ? apply(fit, p) : { e: p.x, n: -p.z, h: p.y }; return `${p.t.toFixed(2)},${q.e.toFixed(3)},${q.n.toFixed(3)},${q.h.toFixed(3)},${(p.yaw * 180 / Math.PI).toFixed(2)}`; });
     download(['time,E,N,H,heading_deg', ...rows].join('\n'), `${safeName}_trajectory.csv`, 'text/csv');
   };
-  $('toReport').onclick = () => { orbit?.dispose(); orbit = null; ctx.go('report'); };
+  $('toReport').onclick = () => { if (m.device.id === 'slam' && !m.processing?.accepted) { ctx.toast('أكمل فحص الجودة قبل تسليم المهمة.'); return; } orbit?.dispose(); orbit = null; ctx.go('report'); };
   (window as any).__office = { runOpt: () => $('runOpt').click(), runFit: () => $('runFit').click(), runAdj: () => $('runAdj').click(), volumeAt: (x: number, y: number, z: number) => volumeAt(new THREE.Vector3(x, y, z)), section: (h: number) => { secH = h; return slice().length; }, role: (id: string, r: 'control' | 'check' | 'off') => { m.office.gcpRole[id] = r; m.office.fit = null; } };
 }
 
@@ -326,10 +311,11 @@ export function scoreMission(m: Mission): Score {
   const method = m.plan.method;
   if (method === 'GCP') {
     const used = f.obs.filter((o) => m.office.gcpRole[o.id] !== 'off'), checks = used.filter((o) => m.office.gcpRole[o.id] === 'check').length;
-    const hull = hullCoverage(used.map((o) => m.plan.gcps.find((g) => g.id === o.id)!), m.world.area);
+    const controls = used.filter(o => m.office.gcpRole[o.id] !== 'check');
+    const hull = hullCoverage(m.plan.gcps.filter(point => controls.some(observation => observation.id === point.id)), m.world.area);
     const gcpPts = Math.min(10, used.length * 2.5) + (hull >= m.world.hullMin ? 5 : (hull / m.world.hullMin) * 5) - (checks ? 0 : 3);
     parts.push({ name: 'نقاط التحكم', got: Math.max(0, Math.round(gcpPts)), max: 15 });
-    if (used.length < 4) notes.push(`استخدمت ${used.length} نقاط تحكم بس. المطلوب 4 على الأقل.`);
+    if (controls.length < 3) notes.push(`رصدت ${controls.length} نقاط Control. المطلوب 3 على الأقل.`);
     if (!checks) notes.push('ما سبتش ولا Check point: الدقة اللي في التقرير مش متحقق منها بشكل مستقل.');
     if (hull < m.world.hullMin) notes.push('نقاط التحكم متجمعة، والربط هيبقى ضعيف بعيد عنها.');
   } else if (method === 'RTK') {
@@ -337,8 +323,8 @@ export function scoreMission(m: Mission): Score {
     parts.push({ name: 'تغطية RTK FIX', got: Math.round(15 * Math.min(1, share / 0.7)), max: 15 });
     notes.push(`${(share * 100).toFixed(0)}% من المسار كان RTK FIX.${share < 0.7 ? ' الأجزاء من غير FIX (جوه المبنى أو تحت الشجر) بتدريفت.' : ''}`);
   } else {
-    parts.push({ name: 'الربط بالإحداثيات', got: 0, max: 15 });
-    notes.push('LOCAL: الداتا مش مربوطة بإحداثيات المشروع، والبريفنج كان طالبها.');
+    parts.push({ name: 'المرجع المحلي', got: m.processing?.accepted ? 15 : 0, max: 15 });
+    notes.push('إحداثيات LOCAL محفوظة في إطار المشروع المحلي بالمتر.');
   }
 
   parts.push({ name: 'Loop closure', got: f.loops.length ? (m.office.optimized ? 15 : 8) : 0, max: 15 });
@@ -355,14 +341,18 @@ export function scoreMission(m: Mission): Score {
   let cov = Math.round(5 * (req.length - missed.length) / Math.max(1, req.length)) + Math.min(3, Math.round(f.cloud.count / 300_000)) + Math.min(2, bonus.length);
   if (missed.length) notes.push(`ما رفعتش: ${missed.map((a) => a.name).join('، ')}.`);
   if (bonus.length) notes.push(`✓ رفعت كمان: ${bonus.map((a) => a.name).join('، ')}.`);
-  const ghostCount = f.cloud.dyn.subarray(0, f.cloud.count).reduce((a, v) => a + v, 0);
+  const ghostCount = f.cloud.dyn.subarray(0, f.cloud.count).reduce((a, v) => a + Number(v === 1), 0);
   if (ghostCount && !m.office.cleaned) { cov = Math.max(0, cov - 3); notes.push(`السحابة فيها ${ghostCount.toLocaleString('en')} نقطة من ناس ماشيين (ghosting) وما اتشالتش.`); }
   parts.push({ name: 'التغطية والنظافة', got: Math.min(10, cov), max: 10 });
   if (f.envChanges) notes.push(`غيّرت المكان ${f.envChanges} مرة وإنت بتسجل (فتح/قفل باب). افتح الأبواب قبل Start.`);
 
   let accuracy: number | null = null;
   const target = m.world.target, accPts = (a: number) => Math.round(40 * Math.max(0, Math.min(1, (target + 0.12 - a) / 0.12))); // full marks ≤ target, zero 12 cm worse
-  if (m.office.fit) {
+  if (m.processing) {
+    accuracy = method === 'GCP' ? m.processing.rms : m.processing.surfaceRms;
+    parts.push({ name: method === 'GCP' ? 'دقة Check' : 'دقة السطح', got: accuracy !== null && accuracy < ACCEPTANCE_M ? 40 : 0, max: 40 });
+    if (m.processing.surfaceRms !== null) notes.push(`Surface RMS = ${(m.processing.surfaceRms * 1000).toFixed(1)} مم.`);
+  } else if (m.office.fit) {
     const poses = bestPoses(m);
     let s = 0;
     for (let k = 0; k < poses.length; k++) { const a = apply(m.office.fit, poses[k]), b = toCrs(f.traj.truth[k]); s += (a.e - b.e) ** 2 + (a.n - b.n) ** 2 + (a.h - b.h) ** 2; }
