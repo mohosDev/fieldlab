@@ -23,9 +23,9 @@ export function enterScreen(screen: HTMLElement) {
   // The wash over the shared backdrop fades in so a dark → light screen swap isn't a one-frame cut.
   if (screen.classList.contains('page') || screen.classList.contains('processing-page'))
     screen.animate([{ backgroundColor: 'rgba(245, 245, 239, 0)', backdropFilter: 'blur(0px)' }, {}], { duration: 170, easing: 'ease-out' });
-  const heads = screen.querySelectorAll(':scope > .card, :scope > .launchcol > .brandblock, :scope > .host, .planside, .processing-visual, .processing-sidebar');
+  const heads = screen.querySelectorAll(':scope > .card, :scope > .host, .planside, .processing-visual, .processing-sidebar');
   heads.forEach((el, i) => play(el, r ? FADE : STAMP, i * 70, r ? 200 : 420));
-  screen.querySelectorAll(':scope > .pagehead').forEach((el) => play(el, r ? FADE : DROP, 0, r ? 200 : 300));
+  screen.querySelectorAll(':scope > .pagehead, :scope > .launchcol > .brandblock').forEach((el) => play(el, r ? FADE : DROP, 0, r ? 200 : 300));
   const lists = screen.querySelectorAll('.grid, .menu');
   lists.forEach((list) => {
     [...list.children].forEach((el, i) => play(el, r ? FADE : STAMP, 90 + Math.min(i, 6) * 45, r ? 200 : 380));

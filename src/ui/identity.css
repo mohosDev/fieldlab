@@ -243,3 +243,11 @@ html[dir=ltr] .soundbtn { inset-inline-start: auto; inset-inline-end: 16px; }
   .bud-logo { width: 200px; }
 }
 .pwr.on:not(:is(.phone, .physical-phone) *) { background: var(--lime-soft); }
+/* Settings switch (DS: square track, ink border, lime when on) */
+.field.switchrow { display: flex; align-items: center; justify-content: space-between; }
+.switchrow input[type=checkbox] { appearance: none; width: 52px; height: 28px; min-height: 0; border: var(--b); background: var(--muted-bg); position: relative; cursor: pointer; transition: background-color .16s; margin: 0; }
+.switchrow input[type=checkbox]::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; background: var(--ink); transition: transform .2s var(--ease-out); }
+.switchrow input[type=checkbox]:checked { background: var(--lime); }
+.switchrow input[type=checkbox]:checked::after { transform: translateX(24px); }
+html[dir=rtl] .switchrow input[type=checkbox]:checked::after { transform: translateX(-24px); }
+input[type=range] { accent-color: var(--forest-2); }

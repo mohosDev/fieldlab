@@ -103,9 +103,9 @@ function toast(text: string) {
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (t!.hidden = true), 2800);
 }
 
-const soundBtn = $('soundToggle');
-const paintSound = () => (soundBtn.textContent = sfx.settings.muted ? '🔇' : '🔊');
-soundBtn.onclick = () => { sfx.set({ muted: !sfx.settings.muted }); paintSound(); };
+const soundSwitch = $<HTMLInputElement>('setSound');
+const paintSound = () => (soundSwitch.checked = !sfx.settings.muted);
+soundSwitch.onchange = () => { sfx.set({ muted: !soundSwitch.checked }); paintSound(); };
 paintSound();
 
 // ---------- shell screens ----------
@@ -255,7 +255,8 @@ const clock = new THREE.Clock();
 const performanceReadout = document.createElement('output');
 performanceReadout.id = 'developmentPerformance';
 performanceReadout.style.cssText = 'position:fixed;bottom:45px;left:12px;z-index:20;background:#111c;color:#dcf5bd;padding:4px 8px;font:11px monospace;pointer-events:none';
-if (import.meta.env.DEV) document.body.append(performanceReadout);
+// FPS readout stays off-screen; call __fps() in the console to show it while profiling.
+(window as any).__fps = () => document.body.append(performanceReadout);
 let performanceTime = 0, performanceFrames = 0;
 
 renderer.setAnimationLoop(() => {
