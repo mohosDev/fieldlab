@@ -19,6 +19,7 @@ import { saveProject } from '../app/projects';
 
 import { applyPlacementView, viewAngles } from './placement-view';
 import { routeGuide } from './route-guide';
+import { baseStation } from './base-station';
 import { PlacementMotion } from './placement-motion';
 
 const EYE = 1.7;
@@ -54,6 +55,7 @@ export function enterField(ctx: Ctx) {
   // ----- world dressing: planned route + GCP marks -----
   const dress = new THREE.Group(); dress.name = 'fieldDress'; scene.getObjectByName('fieldDress')?.removeFromParent(); scene.add(dress);
   dress.add(torch, torch.target);
+  if (m.plan.method === 'RTK' && m.plan.base) dress.add(baseStation(m.plan.base, (x, z) => groundAt(ctx, x, z)));
   const route = routeGuide(m.plan.route.map(point => new THREE.Vector3(point.x, 0, point.z)), (x, z) => groundAt(ctx, x, z));
   dress.add(route.group);
   const label = (text: string) => {
@@ -535,7 +537,7 @@ export function enterField(ctx: Ctx) {
     f.camera = dev.projects[0]?.camera ?? false;
     $('devPanel').hidden = true; controls!.unlock(); cleanup(); sfx.hum(false); ctx.go('transfer');
   }
-  function cleanup() { document.body.classList.remove('field-full-view'); if (document.fullscreenElement) void document.exitFullscreen(); recording = false; pending.clear(); deferredSweeps.length = 0; rig.dispose(); route.dispose(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); canvas.onclick = null; }
+  function cleanup() { if (baseBrief.open) baseBrief.close(); document.body.classList.remove('field-full-view'); if (document.fullscreenElement) void document.exitFullscreen(); recording = false; pending.clear(); deferredSweeps.length = 0; rig.dispose(); route.dispose(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); canvas.onclick = null; }
 
   const walls = ctx.walls, probe = new THREE.Vector3();
   const blocked = (x: number, z: number, y: number) => {
@@ -659,8 +661,8 @@ export function enterField(ctx: Ctx) {
   (window as any).__field = {
     dev, setPose(x: number, z: number, yaw = 0) { camera.position.set(x, groundAt(ctx, x, z) + EYE, z); camera.rotation.set(0, yaw, 0); },
     /** Full correct procedure up to recording. */
-    quickStart() { placed = true; still = true; dev.power('master'); fast(5.1); dev.power('sensor'); fast(15.1); dev.power('camera'); dev.connectWifi(WIFI.ssid, WIFI.password); dev.initSystem(env()); fast(2.2); if (dev.config.gnss) { dev.connectCorrections(); fast(8.5); } startProject(); fast(15.2); placed = false; },
-    grab() { return confirmGcp(); }, observe: beginGcpObservation, stop: stopProject, finish, place: togglePlace, panel: togglePanel,
+    quickStart() { placed = true; still = true; placement.setPlaced(true); placement.tick(2); dev.power('master'); fast(5.1); if (!dev.integratedPower) { dev.power('sensor'); fast(15.1); } dev.power('camera'); if (m.plan.method === 'RTK') { dev.power('gnss'); dev.configureBase(m.plan.base, BASE_RADIO.frequency, BASE_RADIO.protocol); fast(8.5); } dev.connectWifi(WIFI.ssid, WIFI.password); dev.initSystem(env()); fast(2.2); startProject(); fast(15.2); placed = false; placement.setPlaced(false); placement.tick(2); },
+    grab() { return confirmGcp(); }, connect() { browserConnected = true; }, copyAll() { dev.insertUsb(USBS[1]); return dev.copy(dev.projects.map(project => project.id)); }, observe: beginGcpObservation, stop: stopProject, finish, place: togglePlace, panel: togglePanel,
     walk(p: { x: number; z: number }[]) { auto = [...p]; }, get walking() { return !!auto?.length; }, get state() { return dev.state; }, get loops() { return f.loops.length; }, door: toggleDoor, get degeneracy() { return degeneracy; },
   };
 }

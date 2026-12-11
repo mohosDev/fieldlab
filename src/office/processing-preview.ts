@@ -2,13 +2,13 @@ import type { Mission } from '../app/mission';
 import type { Pose } from '../core/slam/trajectory';
 import { retained, type ProcessingOptions } from './processing';
 
-type Return = { x: number; y: number; z: number; intensity: number; color?: string };
+export type Return = { x: number; y: number; z: number; intensity: number; color?: string };
 const formatColor = (rgb: Uint8Array, offset: number) => `rgb(${rgb[offset]}, ${rgb[offset + 1]}, ${rgb[offset + 2]})`;
 
-export function previewReturns(mission: Mission, poses: Pose[], options: ProcessingOptions) {
+export function previewReturns(mission: Mission, poses: Pose[], options: ProcessingOptions, limit = 30_000) {
   const cloud = mission.field.cloud, sample: Return[] = [];
   const point = { x: 0, y: 0, z: 0 };
-  const stride = Math.max(1, Math.ceil(cloud.count / 30_000));
+  const stride = Math.max(1, Math.ceil(cloud.count / limit));
   for (let index = 0; index < cloud.count; index += stride) {
     if (!retained(mission, index, options)) continue;
     cloud.place(index, poses, point);

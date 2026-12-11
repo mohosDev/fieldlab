@@ -1,37 +1,58 @@
 // Test driver for scripted end-to-end runs in the browser (vite dev server only; never in builds).
+// Usage from the console: await __go(__runs.gcp)  ·  await __go(__runs.rtk)
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { trainingBase } from '../devices/training-base';
+import { groundAt } from '../shell/plan';
 type P = { x: number; z: number };
-interface Run { world?: string; scenario?: string; method?: string; mount?: string; gcps?: number[][]; legs?: P[][]; grabs?: boolean;
-  pre?: (F: any, walkTo: (p: P[]) => Promise<void>, pump: (s: number) => Promise<void>) => Promise<void>; post?: (O: any) => Promise<unknown> }
+interface Run { method: 'LOCAL' | 'GCP' | 'RTK'; scenario?: string; route: P[]; gcps?: [number, number][]; check?: string; base?: P; process?: boolean; stay?: boolean }
 const w = window as any;
-w.__go = async ({ world = 'villa', scenario = 'day', method = 'GCP', mount = 'handheld', gcps = [], pre, legs = [], grabs = true, post }: Run) => {
-  const q = (s: string) => document.querySelector(s) as HTMLElement, ctx = w.__fieldlab, yieldT = () => new Promise((r) => setTimeout(r, 0));
-  ctx.go('launcher'); q('[data-go=newproject]').click(); q('#toCategories').click(); q('[data-dev=slam]').click(); q('#techSkip').click();
-  q(`[data-w=${world}][data-s=${scenario}]`).click(); q('#toBriefing').click(); ctx.go('prep');
-  ['#ckBattery', '#ckStorage', '#ckAssemble'].forEach((s) => (q(s + ' button')).click()); q(`#ckMount [data-v=${mount}]`).click(); q('#toPlan').click();
+const q = (s: string) => document.querySelector(s) as HTMLElement;
+const yieldT = () => new Promise((r) => setTimeout(r, 0));
+
+w.__go = async ({ method, scenario = 'day', route, gcps = [], check, base, process = true, stay = false }: Run) => {
+  const ctx = w.__fieldlab;
+  ctx.go('launcher'); q('[data-go=devices]').click(); q('[data-dev=slam]').click();
+  (q('#projectName') as HTMLInputElement).value = `CL_${method}_${Date.now().toString().slice(-5)}`; q('#toCategories').click();
+  q('#techSkip').click(); q(`[data-w=villa][data-s=${scenario}]`).click(); q('#toBriefing').click(); q('#briefStart').click();
+  ['#ckBattery', '#ckStorage'].forEach((s) => q(s + ' button').click()); q('#ckMount [data-v=handheld]').click(); q('#toPlan').click();
   const m = ctx.mission;
-  m.plan.route = [m.world.gate, ...legs.flat()]; m.plan.gcps = gcps.map((g, i) => ({ id: 'GCP' + (i + 1), x: g[0], z: g[1], y: g[2] ?? 0.1 }));
   q(`#planMethod [data-v=${method}]`).click();
-  ctx.go('field'); const F = w.__field;
+  m.plan.route = [m.world.gate, ...route];
+  m.plan.gcps = gcps.map(([x, z], i) => ({ id: 'GCP' + (i + 1), x, z, y: groundAt(ctx, x, z) }));
+  m.plan.checkPointId = check;
+  if (base) m.plan.base = trainingBase(base.x, groundAt(ctx, base.x, base.z), base.z);
+  q('#toField').click(); await yieldT();
+  const F = w.__field;
   const pump = async (s: number) => { for (let t = 0; t < s; t += 0.1) { ctx.frame(0.1); if (((t * 10) | 0) % 5 === 0) await yieldT(); } };
-  const walkTo = async (pts: P[]) => { F.walk(pts); let n = 0; while (F.walking && n < 6000) { ctx.frame(0.1); n++; if (n % 5 === 0) await yieldT(); } };
-  if (pre) await pre(F, walkTo, pump);
-  F.quickStart(); const deg: number[] = [];
-  for (let i = 0; i < legs.length; i++) { await walkTo(legs[i]); deg.push(F.degeneracy); if (grabs && i < gcps.length) { await pump(0.3); F.grab(); await pump(1.5); } }
-  await pump(1); F.stop(); await pump(3); F.finish(); const dev = m.field.device; q('#xferUsb [data-u="2"]').click(); q('#xferCopy').click();
-  for (let i = 0; i < 400 && dev.state === 'copying'; i++) { ctx.frame(0.1); if (i % 10 === 0) await yieldT(); }
-  q('#toOffice').click(); if (!q('#ofClean').hidden) q('#ofClean').click(); q('#runOpt').click();
-  const extra = post ? await post(w.__office) : null; if (!post && method === 'GCP') q('#runFit').click();
-  q('#toReport').click();
-  return { extra, deg: deg.join(''), obs: m.field.obs.length, score: q('#scoreNum').textContent,
-    parts: [...document.querySelectorAll('#reportStats div')].map((d) => d.textContent).join(' | '), notes: q('#reportNotes').textContent };
+  const walkTo = async (pts: P[]) => { F.walk(pts); let n = 0; while (F.walking && n < 8000) { ctx.frame(0.1); n++; if (n % 5 === 0) await yieldT(); } };
+  (q('#baseBrief') as HTMLDialogElement).close();
+  F.connect(); F.quickStart(); await pump(.5);
+  if (stay) return { state: F.state };
+  for (const p of route) {
+    await walkTo([p]);
+    const gcp = m.plan.gcps.find((g: any) => Math.hypot(g.x - p.x, g.z - p.z) < .05);
+    if (gcp && method === 'GCP') { F.observe(); await pump(1.6); F.grab(); await pump(3.2); }
+  }
+  await pump(1); F.stop(); await pump(3); F.copyAll();
+  for (let i = 0; i < 600 && F.state === 'copying'; i++) { ctx.frame(0.1); if (i % 10 === 0) await yieldT(); }
+  for (let i = 0; i < 300 && q('#s-transfer').hidden; i++) { F.finish(); await new Promise((r) => setTimeout(r, 100)); }
+  if (!process) return { obs: m.field.obs.length, points: m.field.cloud.count };
+  // Processing stages wait 30 s each by design; skip the waits in the driver.
+  const now = performance.now.bind(performance); let skew = 0; performance.now = () => now() + skew;
+  const runner = setInterval(() => { skew += 31_000; }, 50);
+  q('#runProcessing').click();
+  for (let i = 0; i < 400 && !m.processing?.processedAt; i++) await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 400)); clearInterval(runner); performance.now = now;
+  const r = m.processing;
+  return { accepted: r?.accepted, count: r?.count, surfaceMm: r?.surfaceRms && +(r.surfaceRms * 1000).toFixed(2), checkMm: r?.rms && +(r.rms * 1000).toFixed(2),
+    issues: r?.issues, fix: m.field.gnssFix.length, obs: m.field.obs.map((o: any) => o.id) };
 };
-const stats = () => [...document.querySelectorAll('#fitStats div')].map((d) => d.textContent).join(' | ');
-w.__adj = async (O: any) => { O.role('GCP3', 'check'); O.runFit(); const before = stats(); O.runAdj(); return { before, after: stats() }; };
+
+const loop: P[] = [{ x: 0, z: 14 }, { x: 13, z: 14 }, { x: 13, z: -13 }, { x: -13, z: -13 }, { x: -13, z: 14 }, { x: 0, z: 14 }, { x: 0, z: 20 }];
 w.__runs = {
-  villaIn: { world: 'villa', gcps: [[12, 12], [12, -12], [-12, -12], [-12, 12], [-1, -3.85]], post: w.__adj,
-    pre: async (F: any, walkTo: any) => { await walkTo([{ x: 0, z: 14 }, { x: 0, z: 5.6 }]); F.door(); await walkTo([{ x: 0, z: 14 }, { x: 0, z: 21 }]); },
-    legs: [[{ x: 0, z: 14 }, { x: 12, z: 14 }, { x: 12, z: 12 }], [{ x: 13, z: 12 }, { x: 13, z: -12 }, { x: 12, z: -12 }], [{ x: 12, z: -13 }, { x: -12, z: -13 }, { x: -12, z: -12 }], [{ x: -13, z: -12 }, { x: -13, z: 12 }, { x: -12, z: 12 }],
-      [{ x: 0, z: 12 }, { x: 0, z: 6 }, { x: 0, z: 2 }, { x: -1.0, z: 2 }, { x: -1.0, z: -3.85 }], [{ x: -5.45, z: -3.85 }], [{ x: -5.45, z: -2.5 }, { x: 3, z: -2.5 }, { x: 3, z: 2.5 }, { x: -5, z: 2.5 }, { x: -5.45, z: -2.5 }], [{ x: -5.45, z: -3.85 }, { x: -1.0, z: -3.85 }], [{ x: -1.0, z: 2 }, { x: 0, z: 2 }, { x: 0, z: 6 }, { x: 0, z: 14 }, { x: 0, z: 20 }]] },
+  local: { method: 'LOCAL', route: loop },
+  rtk: { method: 'RTK', route: loop, base: { x: -8, z: 17 } },
+  gcp: { method: 'GCP', check: 'GCP4', gcps: [[13, 12], [13, -12], [-12, -13], [-13, 12]],
+    route: [{ x: 0, z: 14 }, { x: 13, z: 14 }, { x: 13, z: 12 }, { x: 13, z: -12 }, { x: 13, z: -13 }, { x: -12, z: -13 }, { x: -13, z: -13 }, { x: -13, z: 12 }, { x: -13, z: 14 }, { x: 0, z: 14 }, { x: 0, z: 20 }] },
 };
 export {};

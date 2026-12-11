@@ -1,4 +1,4 @@
-import { trainingBase } from '../devices/training-base';
+import { BASE_RADIO, trainingBase } from '../devices/training-base';
 import { toCrs } from '../core/slam/georef';
 import { saveProject } from '../app/projects';
 // Planning: draw the walking route and place control points on a top view of the site.
@@ -149,9 +149,16 @@ export function enterPlan(ctx: Ctx) {
     }
     if (m.plan.method === 'RTK' && m.plan.base) {
       const b = m.plan.base, q = toPx(b.x, b.z);
-      g.fillStyle = '#237aff'; g.fillRect(q.x - 5 * d, q.y - 5 * d, 10 * d, 10 * d);
-      g.fillStyle = '#fff'; g.fillText('BASE', q.x, q.y - 10 * d);
-      $('planBaseInfo').textContent = `BASE · E ${b.e.toFixed(3)} · N ${b.n.toFixed(3)} · H ${b.h.toFixed(3)}`;
+      // Radio range ring, then a tripod mark, then a label with a halo so it reads on any floor colour.
+      g.strokeStyle = '#237aff'; g.setLineDash([4 * d, 4 * d]); g.lineWidth = 1.5 * d;
+      g.beginPath(); g.arc(q.x, q.y, 22 * d, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#237aff'; g.strokeStyle = '#0b0b0b'; g.lineWidth = 2 * d;
+      g.beginPath(); g.arc(q.x, q.y, 9 * d, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.strokeStyle = '#fff'; g.lineWidth = 2 * d; g.beginPath();
+      g.moveTo(q.x, q.y - 5 * d); g.lineTo(q.x - 4.5 * d, q.y + 4.5 * d); g.moveTo(q.x, q.y - 5 * d); g.lineTo(q.x + 4.5 * d, q.y + 4.5 * d); g.moveTo(q.x, q.y - 5 * d); g.lineTo(q.x, q.y + 5 * d); g.stroke();
+      g.font = `700 ${12 * d}px IBM Plex Mono`; g.lineWidth = 4 * d; g.strokeStyle = '#0b0b0b'; g.fillStyle = '#fff';
+      g.strokeText('BASE-01', q.x, q.y - 15 * d); g.fillText('BASE-01', q.x, q.y - 15 * d);
+      $('planBaseInfo').textContent = `● BASE-01 · E ${b.e.toFixed(3)} · N ${b.n.toFixed(3)} · H ${b.h.toFixed(3)} · ${BASE_RADIO.frequency} MHz ${BASE_RADIO.protocol}`;
     } else $('planBaseInfo').textContent = '';
     if (m.plan.method === 'GCP') {
       check.replaceChildren(new Option('اختر من العلامات على الخريطة', ''), ...m.plan.gcps.map(point => new Option(point.id, point.id)));

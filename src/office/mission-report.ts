@@ -4,8 +4,8 @@ import { gcpMeasured } from '../core/slam/control-observation';
 import { BASE_RADIO } from '../devices/training-base';
 import { fmtTime } from '../app/ctx';
 import { download } from './delivery';
-import { controlReference } from './processing';
-import { drawProcessingPreview } from './processing-preview';
+import { controlReference, issueOf } from './processing';
+import { drawProcessingPreview, previewReturns, type Return } from './processing-preview';
 
 const WIDTH = 1190, HEIGHT = 1684;
 const ink = '#192a22', muted = '#51645a', pale = '#f0f4ee', accent = '#b8f03c';
@@ -50,6 +50,43 @@ function page() {
   };
   const rect = (x: number, y: number, w: number, h: number, color: string) => { g.fillStyle = color; g.fillRect(x,y,w,h); };
   return { canvas, g, draw, rect };
+}
+
+const ramp = (t: number) => {
+  // Blue → green → yellow → red: a print-safe height ramp.
+  const stops = [[38, 70, 160], [40, 160, 120], [235, 205, 60], [205, 60, 45]];
+  const f = Math.min(.999, Math.max(0, t)) * (stops.length - 1), i = Math.floor(f), k = f - i;
+  return `rgb(${stops[i].map((c, n) => Math.round(c + (stops[i + 1][n] - c) * k)).join(',')})`;
+};
+
+/** Render the processed cloud for print: oblique (painter-sorted) or top view (highest point wins). */
+function cloudImage(sample: Return[], view: 'oblique' | 'top', width: number, height: number) {
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#10181a'; g.fillRect(0, 0, width, height);
+  // Frame the points themselves, not the whole world view, so the cloud fills the print.
+  const v = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  for (const p of sample) { v.x0 = Math.min(v.x0, p.x); v.x1 = Math.max(v.x1, p.x); v.z0 = Math.min(v.z0, p.z); v.z1 = Math.max(v.z1, p.z); }
+  const project = view === 'top' ? (x: number, _y: number, z: number) => ({ x, y: z, depth: 0 })
+    : (x: number, y: number, z: number) => ({ x: .83 * x - .55 * z, y: .3 * x + .45 * z - .84 * y, depth: .55 * x + .83 * z });
+  let lo = Infinity, hi = -Infinity;
+  for (const p of sample) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
+  const corners = [project(v.x0, lo, v.z0), project(v.x1, lo, v.z0), project(v.x0, lo, v.z1), project(v.x1, lo, v.z1), project(v.x0, hi, v.z0), project(v.x1, hi, v.z1)];
+  const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+  const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+  const pad = 28, scale = Math.min((width - pad * 2) / (maxX - minX), (height - pad * 2) / (maxY - minY));
+  const order = sample.map((p, i) => ({ i, key: view === 'top' ? p.y : project(p.x, p.y, p.z).depth })).sort((a, b) => a.key - b.key);
+  const size = Math.max(1.2, width / 700), useRgb = sample.some(p => p.color);
+  for (const { i } of order) {
+    const p = sample[i], q = project(p.x, p.y, p.z);
+    g.fillStyle = useRgb && p.color ? p.color : ramp((p.y - lo) / Math.max(.01, hi - lo));
+    g.fillRect(width / 2 + (q.x - (minX + maxX) / 2) * scale, height / 2 + (q.y - (minY + maxY) / 2) * scale, size, size);
+  }
+  if (view === 'top') { // 10 m scale bar
+    const bar = 10 * scale; g.fillStyle = '#fff'; g.fillRect(pad, height - pad - 6, bar, 6);
+    g.font = '600 20px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.fillText('10 m', pad, height - pad - 14);
+  }
+  return { canvas, useRgb, lo, hi };
 }
 
 export async function createMissionReport(mission: Mission) {
@@ -97,13 +134,26 @@ export async function createMissionReport(mission: Mission) {
   draw('مسار الرفع ونقاط المرجع', 1118, 982, 32, ink, 'rtl', true);
   const map = document.createElement('canvas'); map.width = 1046; map.height = 425;
   drawProcessingPreview(map, mission, bestPoses(mission), 0, 1, [], true); g.drawImage(map,72,1010);
-  const mapLegend = mission.plan.method === 'RTK' ? 'المسار المعالج بالأخضر. مربع أزرق يحدد موقع المحطة.'
+  const mapLegend = mission.plan.method === 'RTK' ? 'المسار المعالج بالأخضر. الدائرة الزرقاء BASE-01 موقع المحطة المرجعية.'
     : mission.plan.method === 'GCP' ? 'المسار المعالج بالأخضر. تظهر نقطة التحقق باللون الأزرق عند تعيينها.'
       : 'المسار المعالج بالأخضر. المسار المخطط بخط متقطع.';
   draw(mapLegend,1118,1485,23,muted);
   footer(first, 1);
 
   const pages = [first];
+  const cloudSheet = page(); pages.push(cloudSheet);
+  cloudSheet.rect(0, 0, WIDTH, 166, ink);
+  cloudSheet.draw('FIELDLAB / SLAM', 72, 99, 27, accent, 'ltr', true);
+  cloudSheet.draw('سحابة النقاط المعالجة', 1118, 105, 42, '#fff', 'rtl', true);
+  const printSample = previewReturns(mission, bestPoses(mission), report.options, 160_000);
+  const oblique = cloudImage(printSample, 'oblique', 1046, 620), top = cloudImage(printSample, 'top', 1046, 560);
+  cloudSheet.draw('منظور مائل', 1118, 222, 28, ink, 'rtl', true); cloudSheet.g.drawImage(oblique.canvas, 72, 240);
+  cloudSheet.draw('مسقط علوي', 1118, 912, 28, ink, 'rtl', true); cloudSheet.g.drawImage(top.canvas, 72, 930);
+  const scaleNote = oblique.useRgb ? 'اللون: ألوان المشهد المسجّلة من CAMERA.'
+    : `اللون: الارتفاع من ${oblique.lo.toFixed(1)} m (أزرق) إلى ${oblique.hi.toFixed(1)} m (أحمر).`;
+  cloudSheet.draw(`${scaleNote} العرض عينة ${count(printSample.length)} نقطة من ${count(report.count)}.`, 1118, 1530, 22, muted);
+  if (!oblique.useRgb) for (let i = 0; i < 240; i++) { cloudSheet.g.fillStyle = ramp(i / 239); cloudSheet.g.fillRect(72 + i, 1500, 1, 16); }
+  footer(cloudSheet, 2);
   const newQualityPage = () => {
     const sheet = page(); pages.push(sheet);
     sheet.rect(0,0,WIDTH,166,ink);
@@ -127,7 +177,8 @@ export async function createMissionReport(mission: Mission) {
     for (const part of lines) { space(42); quality.draw(part,1118,y,27); y += 42; }
   };
   paragraph(`الفلاتر: الأجسام المتحركة ${report.options.moving ? 'مفعّل' : 'متوقف'}، الارتدادات الضعيفة ${report.options.weak ? 'مفعّل' : 'متوقف'}، ألوان المشهد ${report.options.rgb ? 'مفعّلة' : 'متوقفة'}.`);
-  paragraph('حد التحقق أقل من ١٠ مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
+  paragraph(`Threshold: الارتدادات الأضعف من شدة 0.08 تُستبعد عند تفعيل فلتر الارتدادات الضعيفة. النقاط الخام ${count(mission.field.cloud.count)}، بعد الفلترة ${count(report.count)}، وخطأ السطح ${millimetres(report.surfaceRms)}.`);
+  paragraph('حد التحقق أقل من 10 مم. القياسات والإحداثيات تخص سيناريو المحاكاة.');
   if (mission.plan.method === 'RTK' && mission.plan.base) {
     const base = mission.plan.base;
     y += 34; quality.draw('المحطة المرجعية · BASE-01',1118,y,33,ink,'rtl',true); y += 53;
@@ -152,7 +203,7 @@ export async function createMissionReport(mission: Mission) {
   }
   if (report.issues.length) {
     space(106); y += 42; quality.draw('الملاحظات قبل التسليم',1118,y,33,ink,'rtl',true); y += 54;
-    report.issues.forEach((issue, index) => { paragraph(`${index + 1}. ${issue}`); y += 13; });
+    report.issues.map(issueOf).forEach((issue, index) => { paragraph(`${index + 1}. ${issue.text}`); y += 13; });
   }
   const bytes = await Promise.all(pages.map(async ({ canvas }) => {
     const blob = await new Promise<Blob>((resolve,reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('PDF page rendering failed')), 'image/jpeg', .94));

@@ -17,7 +17,7 @@ export function firstPersonRig(camera: THREE.Camera, scene: THREE.Scene, onError
   phone.rotation.set(-.08, .1, -.04);
   const screenAnchor = new THREE.Object3D(); screenAnchor.position.z = .00665; phone.add(screenAnchor);
   const mirror = phoneMirror(document.querySelector<HTMLElement>('.phone')!, camera);
-  const draco = new DRACOLoader(); draco.setDecoderPath('/models/draco/');
+  const draco = new DRACOLoader(); draco.setDecoderPath('models/draco/');
   const loader = new GLTFLoader(); loader.setDRACOLoader(draco);
   let disposed = false, elapsed = 0;
   const models: THREE.Object3D[] = [];
@@ -33,7 +33,7 @@ export function firstPersonRig(camera: THREE.Camera, scene: THREE.Scene, onError
     });
     materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose());
   }
-  loader.load('/models/q15-runtime.glb', gltf => {
+  loader.load('models/q15-runtime.glb', gltf => {
     if (disposed) { release(gltf.scene); return; }
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
@@ -43,7 +43,7 @@ export function firstPersonRig(camera: THREE.Camera, scene: THREE.Scene, onError
     holder.rotation.y = Math.PI; holder.position.y = .13;
     scanner.add(holder); models.push(gltf.scene);
   }, undefined, onError);
-  loader.load('/models/iphone.glb', gltf => {
+  loader.load('models/iphone.glb', gltf => {
     if (disposed) { release(gltf.scene); return; }
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     const center = bounds.getCenter(new THREE.Vector3());
