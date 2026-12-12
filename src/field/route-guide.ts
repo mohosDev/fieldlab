@@ -29,9 +29,13 @@ export function routeGuide(points: THREE.Vector3[], ground: (x: number, z: numbe
   if (!length) return { group, update(_dt: number) {}, dispose() {} };
   const count = Math.min(1600, Math.max(20, Math.ceil(length / .12)));
   const positions: number[] = [], indices: number[] = [], edges: THREE.Vector3[][] = [[], []];
+  const arrowPositions: THREE.Vector3[] = [], arrowTangents: THREE.Vector3[] = [];
   const point = new THREE.Vector3(), tangent = new THREE.Vector3();
   for (let i = 0; i <= count; i++) {
     path.getPointAt(i / count, point); path.getTangentAt(i / count, tangent);
+    // Sample the guide's terrain once so animated arrows don't raycast every frame.
+    arrowPositions.push(new THREE.Vector3(point.x, ground(point.x, point.z) + .05, point.z));
+    arrowTangents.push(tangent.clone());
     const size = Math.hypot(tangent.x, tangent.z) || 1;
     const nx = -tangent.z / size * .095, nz = tangent.x / size * .095;
     for (const side of [-1, 1]) {
@@ -59,10 +63,12 @@ export function routeGuide(points: THREE.Vector3[], ground: (x: number, z: numbe
     update(dt: number) {
       clock += dt;
       for (let i = 0; i < arrows.count; i++) {
-        const fraction = ((clock * .65 + i * length / arrows.count) % length) / length;
-        path.getPointAt(fraction, point); path.getTangentAt(fraction, tangent);
-        dummy.position.set(point.x, ground(point.x, point.z) + .05, point.z);
-        dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0); dummy.updateMatrix(); arrows.setMatrixAt(i, dummy.matrix);
+        const sample = ((clock * .65 + i * length / arrows.count) % length) / length * count;
+        const index = Math.min(count - 1, Math.floor(sample)), mix = sample - index;
+        dummy.position.lerpVectors(arrowPositions[index], arrowPositions[index + 1], mix);
+        tangent.lerpVectors(arrowTangents[index], arrowTangents[index + 1], mix);
+        dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0);
+        dummy.updateMatrix(); arrows.setMatrixAt(i, dummy.matrix);
       }
       arrows.instanceMatrix.needsUpdate = true;
     },
