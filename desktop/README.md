@@ -11,20 +11,20 @@
 - **مش قفل 100%:** حد محترف وعنده وقت يقدر يطلّع المفتاح من اللودر ويفك الملفات. ده حد أي برنامج بيشتغل على جهاز المستخدم. بس على أي حد عادي ده صعب جدًا.
 
 ## المفتاح السري — مهم
-- `desktop/tools/signing-key.json` هو مفتاحك السري، وهو **git-ignored** (مش بيترفع). خليه عندك.
+- `desktop/codegen/signing-key.json` هو مفتاحك السري، وهو **git-ignored** (مش بيترفع). خليه عندك.
 - أي حد معاه الملف ده يقدر يعمل أكواد. لو ضاع أو اتسرّب: اعمل `init` تاني (هيبطّل كل الأكواد القديمة) وابنِ النسخة من جديد.
-- المفتاح العام متحط في `desktop/src/config.json` (ده اللي بيترفع، وبيتحط جوه البرنامج عشان يتأكد من الأكواد).
+- المفتاح العام متحط في `desktop/app/config.json` (ده اللي بيترفع، وبيتحط جوه البرنامج عشان يتأكد من الأكواد).
 
 ## توليد أكواد التفعيل
 ```bash
 # أول مرة بس (بيعمل المفتاح):
-node desktop/tools/make-codes.mjs init
+node desktop/codegen/make-codes.mjs init
 
 # كود لمختبر واحد:
-node desktop/tools/make-codes.mjs "اسم المختبر" 2027-03-12
+node desktop/codegen/make-codes.mjs "اسم المختبر" 2027-03-12
 
 # أكواد كتير دفعة واحدة (اسم في كل سطر):
-node desktop/tools/make-codes.mjs list 2027-03-12 < names.txt
+node desktop/codegen/make-codes.mjs list 2027-03-12 < names.txt
 ```
 الكود طويل لأنه متوقّع — المختبر بينسخه ويلصقه، مش بيكتبه.
 

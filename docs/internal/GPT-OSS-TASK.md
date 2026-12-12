@@ -39,5 +39,5 @@ apply to Anthropic's "Claude for Open Source" program (6 months free Claude Ultr
 ## Guardrails
 - Don't make anything public or submit the application without Hosam's explicit go — those are
   irreversible. Prepare, show him, let him press the button.
-- Never commit `desktop/tools/signing-key.json` or the `desktop/build` / `desktop/dist` folders.
+- Never commit `desktop/codegen/signing-key.json` or the `desktop/build` / `desktop/dist` folders.
 - Don't touch production (`main`, tag `prod-v1`). Don't force-push. Ask before installing packages.

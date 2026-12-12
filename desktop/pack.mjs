@@ -10,7 +10,7 @@ import JavaScriptObfuscator from 'javascript-obfuscator';
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
-const SRC = path.join(HERE, 'src');
+const SRC = path.join(HERE, 'app');
 const DIST = path.join(ROOT, 'dist-dev');
 const BUILD = path.join(HERE, 'build');
 

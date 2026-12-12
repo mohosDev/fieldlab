@@ -32,9 +32,9 @@ Today's work, all done, pushed, and the dev artifact republished:
 
 ## Desktop demo for testers (`desktop/`)
 Encrypted, activation-gated Electron app. Built once; updates are cheap.
-- **Make codes (Hosam only):** `node desktop/tools/make-codes.mjs "name" 2027-03-12`
-  (private key `desktop/tools/signing-key.json` is on Hosam's Mac, git-ignored; public key in
-  `desktop/src/config.json`). Per-code expiry; codes survive app updates.
+- **Make codes (Hosam only):** `node desktop/codegen/make-codes.mjs "name" 2027-03-12`
+  (private key `desktop/codegen/signing-key.json` is on Hosam's Mac, git-ignored; public key in
+  `desktop/app/config.json`). Per-code expiry; codes survive app updates.
 - **Rebuild after a simulator change:** `node desktop/pack.mjs` then `node desktop/build-app.mjs`
   (`mac` / `win` to limit). Output in `desktop/dist/` (git-ignored): Mac `.dmg` arm64+x64, Win `.zip`.
 - How it works: renderer AES-256-GCM encrypted into `payload.bin`, decrypted in memory only after a
@@ -52,5 +52,5 @@ Encrypted, activation-gated Electron app. Built once; updates are cheap.
 
 ## Guardrails
 - Report to Hosam only via the project thread (he drives over Remote Control). Keep the live checklist current.
-- Never commit `desktop/tools/signing-key.json` or `desktop/dist/` / `desktop/build/` (all git-ignored).
+- Never commit `desktop/codegen/signing-key.json` or `desktop/dist/` / `desktop/build/` (all git-ignored).
 - Don't force-push, don't touch `main`/production, don't install packages without asking.

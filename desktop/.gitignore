@@ -1,4 +1,3 @@
-node_modules/
-desktop/build/
-desktop/dist/
-desktop/tools/signing-key.json
+build/
+dist/
+codegen/signing-key.json

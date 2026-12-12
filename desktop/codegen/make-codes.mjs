@@ -16,8 +16,8 @@ import readline from 'readline';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const KEY_FILE = path.join(here, 'signing-key.json');
-const CONFIG_FILE = path.join(here, '..', 'src', 'config.json');
-const { makeCode } = await import(url.pathToFileURL(path.join(here, '..', 'src', 'codec.cjs')).href).then(m => m.default ?? m);
+const CONFIG_FILE = path.join(here, '..', 'app', 'config.json');
+const { makeCode } = await import(url.pathToFileURL(path.join(here, '..', 'app', 'codec.cjs')).href).then(m => m.default ?? m);
 
 function loadKeys() {
   if (!fs.existsSync(KEY_FILE)) {
