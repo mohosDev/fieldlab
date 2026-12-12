@@ -1,4 +1,4 @@
-# HANDOFF — FIELDLAB (بُعد) · 2026-12-12
+# HANDOFF — FIELDLAB (بُعد) · 2026-12-12 (updated)
 
 Hand this to whoever continues (another assistant or a later session). Read `CLAUDE.md` and
 `desktop/README.md` too. Everything below is committed to branch **`dev`** and pushed.
@@ -8,6 +8,16 @@ Hand this to whoever continues (another assistant or a later session). Read `CLA
 - Original training simulator. Never copy another product; no brand names ("Q15"/"SLAM Scanner" ok).
 - Ask before anything paid or before installing npm packages.
 - Production (`main`, tag `prod-v1`) is untouched. Do not release without Hosam saying so.
+
+## Latest (most recent first)
+- **Repo reorganized**: `desktop/src`→`desktop/app`, `desktop/tools`→`desktop/codegen`; internal docs in
+  `docs/internal/`, screenshots in `docs/screenshots/`, old Unreal prototype in `archive/`. Web app stays at root.
+  Full explainer: `docs/PROJECT-GUIDE.md`.
+- **Performance pass done** (commits f3772d8, 0afdc1c, 7f38dfe, 1cba1f6 + fix 536dc60): precomputed route-guide
+  arrow samples (159k→~2k raycasts/tick), static sun-shadow reuse, default quality `med` with a decimated live
+  point preview (full cloud still used for processing), surface-RMS sampled directly. field tick 1.10→0.55ms,
+  RMS check 34.6→16.7ms. Accuracy unchanged (98/100). 44 tests green.
+- **Open next**: GPU/render-side perf if still heavy; realistic GLB world models; new instruments (TLS/Total Station).
 
 ## State at this handoff (branch `dev`, latest commit 9ec2045)
 Today's work, all done, pushed, and the dev artifact republished:
