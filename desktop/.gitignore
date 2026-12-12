@@ -1,0 +1,4 @@
+node_modules/
+desktop/build/
+desktop/dist/
+desktop/tools/signing-key.json

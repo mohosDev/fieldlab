@@ -1,0 +1,44 @@
+{
+  "appId": "sa.bud.fieldsimulator",
+  "productName": "بُعد",
+  "electronVersion": "45.7.0",
+  "copyright": "بُعد",
+  "directories": {
+    "output": "/Users/mohamedhusam/Claude/VibeCoding/05_FIELDLAB/desktop/dist",
+    "app": "/Users/mohamedhusam/Claude/VibeCoding/05_FIELDLAB/desktop/build"
+  },
+  "files": [
+    "**/*",
+    "!node_modules",
+    "!node_modules/**/*"
+  ],
+  "artifactName": "BUD-field-simulator-${version}-${arch}.${ext}",
+  "mac": {
+    "target": [
+      {
+        "target": "dmg",
+        "arch": [
+          "arm64",
+          "x64"
+        ]
+      }
+    ],
+    "category": "public.app-category.education",
+    "identity": null
+  },
+  "win": {
+    "target": [
+      {
+        "target": "zip",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "executableName": "BUD"
+  },
+  "dmg": {
+    "title": "بُعد"
+  },
+  "compression": "maximum"
+}

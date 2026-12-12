@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>بُعد · التفعيل</title>
+<style>
+  :root { --lime:#b8f03c; --ink:#0b0b0b; --paper:#13130f; --line:#2a2a24; --muted:#9aa093; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: var(--ink); color: #f5f5ef;
+    font: 15px/1.7 -apple-system, "Segoe UI", system-ui, sans-serif; padding: 24px; }
+  .card { width: min(520px, 100%); border: 2px solid var(--line); background: var(--paper);
+    padding: 40px 36px; box-shadow: 10px 10px 0 #000; }
+  .wordmark { font-weight: 800; font-size: 40px; letter-spacing: 1px; margin: 0 0 4px; }
+  .wordmark b { color: var(--lime); }
+  .tag { color: var(--muted); font-size: 13px; letter-spacing: 3px; text-transform: uppercase; margin: 0 0 28px; }
+  h1 { font-size: 21px; margin: 0 0 6px; }
+  p.lede { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+  textarea { width: 100%; min-height: 108px; resize: vertical; border: 2px solid var(--line);
+    background: #0a0a08; color: #e8f0d8; padding: 12px 14px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace;
+    letter-spacing: .5px; border-radius: 0; }
+  textarea:focus { outline: none; border-color: var(--lime); }
+  button { width: 100%; margin-top: 16px; padding: 14px; border: 2px solid var(--lime); background: var(--lime);
+    color: #0b0b0b; font-weight: 800; font-size: 16px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; color: var(--lime); }
+  .msg { margin-top: 16px; font-size: 14px; min-height: 20px; }
+  .msg.err { color: #ff6b5e; }
+  .msg.ok { color: var(--lime); }
+  .foot { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .active { text-align: center; }
+  .active .badge { display: inline-block; margin: 8px 0 18px; padding: 10px 20px; border: 2px solid var(--lime); color: var(--lime); font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="wordmark">بُع<b>د</b></div>
+    <p class="tag">BU'D · FIELD SURVEY SIMULATOR</p>
+    <div id="view"></div>
+    <div class="foot" id="foot"></div>
+  </div>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtDate = (ms) => new Intl.DateTimeFormat('ar-EG', { year:'numeric', month:'long', day:'numeric' }).format(ms);
+
+async function render() {
+  const s = await window.bud.status();
+  $('foot').textContent = s.product + (s.packed ? '' : ' · وضع التطوير (غير مشفّر)');
+  if (s.active) {
+    $('view').innerHTML = `<div class="active">
+      <h1>النسخة مفعّلة</h1>
+      <div class="badge">${s.name ? s.name : 'مفعّلة'}</div>
+      <p class="lede">صالحة حتى ${fmtDate(s.expiry)}</p>
+      <button id="go">ابدأ المحاكي</button></div>`;
+    $('go').onclick = () => window.bud.activate(window.__lastCode || 'noop'); // reload path handled in main on valid; here just re-enter
+    // already active → main loads the app on next launch; offer immediate entry:
+    $('go').onclick = async () => { location.reload(); };
+    return;
+  }
+  $('view').innerHTML = `
+    <h1>تفعيل النسخة</h1>
+    <p class="lede">الصق كود التفعيل اللي وصلك. الكود خاص بيك ومربوط بتاريخ انتهاء.</p>
+    <label for="code">كود التفعيل</label>
+    <textarea id="code" spellcheck="false" autocapitalize="off" placeholder="الصق الكود هنا…"></textarea>
+    <button id="btn">تفعيل</button>
+    <div class="msg" id="msg"></div>`;
+  const msg = $('msg'), btn = $('btn');
+  btn.onclick = async () => {
+    const code = $('code').value.trim();
+    if (!code) { msg.className = 'msg err'; msg.textContent = 'اكتب الكود الأول.'; return; }
+    btn.disabled = true; msg.className = 'msg'; msg.textContent = 'بنتأكد من الكود…';
+    const r = await window.bud.activate(code);
+    if (r.ok) { msg.className = 'msg ok'; msg.textContent = 'تمام ✓ بنفتح المحاكي…'; return; }
+    btn.disabled = false;
+    msg.className = 'msg err';
+    msg.textContent = r.reason === 'expired' ? 'الكود انتهت صلاحيته. كلّم المسؤول عشان كود جديد.'
+      : r.reason === 'invalid' ? 'الكود مش صحيح. اتأكد إنك نسخته كامل.'
+      : r.reason === 'version' ? 'الكود ده لنسخة تانية من البرنامج.'
+      : 'صيغة الكود مش مظبوطة. انسخه تاني كامل من غير مسافات ناقصة.';
+  };
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) btn.click(); });
+}
+render();
+</script>
+</body>
+</html>
