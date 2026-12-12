@@ -42,15 +42,17 @@ export function generateMissionCloud(mission: Mission, poses: Pose[], options: P
     const surface = new MeshBVH(geometry, { indirect: true });
     const point = new Vector3();
     const stride = Math.max(1, Math.floor(cloud.count / 3000));
-    let count = 0, samples = 0, squared = 0;
+    let count = 0;
+    for (let index = 0; index < cloud.count; index++) {
+      if (retained(mission, index, options)) count++;
+    }
     // Sample throughout the recording. Vary the offset between blocks to avoid
     // bias towards the same LiDAR channel when a sweep has a regular size.
-    for (let index = 0; index < cloud.count; index++) {
-      if (!retained(mission, index, options)) continue;
-      count++;
-      const block = Math.floor(index / stride);
+    let samples = 0, squared = 0;
+    for (let block = 0, start = 0; start < cloud.count; block++, start += stride) {
       const offset = ((Math.imul(block, 0x9e3779b9) >>> 0) % stride);
-      if (index % stride !== offset || cloud.dyn[index]) continue;
+      const index = start + offset;
+      if (index >= cloud.count || cloud.dyn[index] || !retained(mission, index, options)) continue;
       cloud.place(index, poses, point);
       const hit = surface.closestPointToPoint(point, undefined, 0, .25);
       squared += (hit?.distance ?? .25) ** 2; samples++;
