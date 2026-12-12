@@ -77,6 +77,10 @@ let current: Screen = 'launcher';
 function go(s: Screen) {
   document.querySelectorAll<HTMLElement>('.screen').forEach((el) => (el.hidden = el.id !== `s-${s}`));
   current = s; ctx.frame = null;
+  // A fixed sun can reuse the villa's shadow map between changes to its casters.
+  // People and the RTK team's animated model still need continuous updates.
+  sunLight.shadow.autoUpdate = s !== 'field' || ctx.mission?.scenario === 'crowd' || ctx.mission?.plan.method === 'RTK';
+  sunLight.shadow.needsUpdate = true;
   document.querySelectorAll<HTMLDialogElement>('#suggestDialog[open]').forEach((d) => d.close()); // a screen change never leaves the plan popup over another screen
   const idx = STAGES.findIndex(([k]) => k === (s === 'transfer' ? 'office' : s));
   const bar = $('stages'); bar.hidden = idx < 0;

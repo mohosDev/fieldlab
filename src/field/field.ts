@@ -41,7 +41,8 @@ export function enterField(ctx: Ctx) {
   // night: no sky, moonlight only, a head torch on the operator; the LiDAR doesn't care, the camera does
   const night = m.scenario === 'night', sky = () => !night;
   (scene.getObjectByName('hemi') as THREE.HemisphereLight).intensity = night ? 0.06 : 1.1;
-  (scene.getObjectByName('sun') as THREE.DirectionalLight).intensity = night ? 0.08 : 2.4;
+  const sun = scene.getObjectByName('sun') as THREE.DirectionalLight;
+  sun.intensity = night ? 0.08 : 2.4;
   const torch = new THREE.SpotLight(0xfff2d8, night ? 40 : 0, 25, 0.5, 0.5, 1.5);
   site.visible = true; ctx.scene.getObjectByName('sky')!.visible = sky(); scene.background = night ? new THREE.Color(0x05070d) : null;
 
@@ -198,6 +199,7 @@ export function enterField(ctx: Ctx) {
     const d = ctx.doors.map((d) => ({ d, k: doorDist(d, camera.position.x, camera.position.z) })).sort((a, b) => a.k - b.k)[0];
     if (!d || d.k > 1.6) return;
     d.d.open = !d.d.open; d.d.pivot.rotation.y = d.d.pivot.userData.closedRy + (d.d.open ? -Math.PI / 2 : 0); sfx.click();
+    sun.shadow.needsUpdate = true;
     if (recording) { f.envChanges++; sfx.warn(); ctx.toast(`${d.d.name} ${d.d.open ? 'اتفتح' : 'اتقفل'} وإنت بتسجل: المكان اتغير أثناء الرفع`); }
     else ctx.toast(`${d.d.name} ${d.d.open ? 'مفتوح' : 'مقفول'}`);
   }
