@@ -63,8 +63,10 @@ export function routeGuide(points: THREE.Vector3[], ground: (x: number, z: numbe
     update(dt: number) {
       clock += dt;
       for (let i = 0; i < arrows.count; i++) {
-        const sample = ((clock * .65 + i * length / arrows.count) % length) / length * count;
-        const index = Math.min(count - 1, Math.floor(sample)), mix = sample - index;
+        // positive modulo: the distance can wrap to a negative remainder when dt is replayed; keep the fraction in [0,1)
+        const travelled = (((clock * .65 + i * length / arrows.count) % length) + length) % length;
+        const sample = travelled / length * count;
+        const index = Math.min(count - 1, Math.max(0, Math.floor(sample))), mix = sample - index;
         dummy.position.lerpVectors(arrowPositions[index], arrowPositions[index + 1], mix);
         tangent.lerpVectors(arrowTangents[index], arrowTangents[index + 1], mix);
         dummy.rotation.set(0, Math.atan2(-tangent.x, -tangent.z), 0);
