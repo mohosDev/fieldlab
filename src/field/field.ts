@@ -74,8 +74,10 @@ export function enterField(ctx: Ctx) {
     const l = label(p.id); l.position.set(p.x, p.y + .025, p.z + .44); dress.add(l);
   }
 
-  // ----- live cloud (as the device sees it: placed with the drifting estimate) -----
-  const cap = ctx.settings.quality === 'high' ? 65_536 : 32_768;
+  // Keep a bounded recent preview at every quality; all returns still go into SweepCloud.
+  const stride = ctx.settings.quality === 'high' ? 1 : ctx.settings.quality === 'low' ? 4 : 2;
+  const cap = 65_536 / stride;
+  let displayCount = 0, displayOffset = 0;
   const cgeo = new THREE.BufferGeometry();
   cgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
   cgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -521,6 +523,7 @@ export function enterField(ctx: Ctx) {
   const dvState = $('dvState');
 
   const tmp = new THREE.Vector3(), col = new THREE.Color();
+  const pos = cgeo.attributes.position as THREE.BufferAttribute, cc = cgeo.attributes.color as THREE.BufferAttribute;
   worker.onmessage = (e) => {
     const r = e.data;
     if (r.type === 'ready') { workerReady = true; return; }
@@ -531,19 +534,25 @@ export function enterField(ctx: Ctx) {
     // shortcut: the drift model scales isotropically; real corridor degeneracy is mostly along the corridor axis
     degeneracy = r.count / r.rays < 0.2 ? 3 : r.cond < 0.05 && r.walls > 50 ? 4 : r.cond < 0.15 ? 2 : r.meanRange > 25 ? 2 : 1;
     if (degeneracy === 4 && clock - lastDegWarn > 20) { lastDegWarn = clock; sfx.warn(); ctx.toast('⚠ Degeneracy: المكان حواليك شبه بعضه (ممر سادة)، والجهاز مش عارف اتحرك قد إيه على طوله. امشي أبطأ.'); }
-    const start = f.cloud.count, added = f.cloud.add(r.data, r.count, pi, r.dyn, r.rgb);
-    const pos = cgeo.attributes.position as THREE.BufferAttribute, cc = cgeo.attributes.color as THREE.BufferAttribute;
-    for (let i = start; i < start + added; i++) {
-      f.cloud.place(i, f.traj.truth, tmp); pos.setXYZ(i % cap, tmp.x, tmp.y, tmp.z);
-      const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.18 + v * 0.8); cc.setXYZ(i % cap, col.r, col.g, col.b);
+    const added = f.cloud.add(r.data, r.count, pi, r.dyn, r.rgb);
+    if (!added) return;
+    // Storage may thin itself during add(). The preview ring advances independently.
+    const sampled = Math.ceil(added / stride), written = Math.min(sampled, cap);
+    const start = f.cloud.count - added + (sampled - written) * stride;
+    for (let j = 0; j < written; j++) {
+      const i = start + j * stride, slot = (displayOffset + j) % cap;
+      f.cloud.place(i, f.traj.truth, tmp); pos.setXYZ(slot, tmp.x, tmp.y, tmp.z);
+      const v = f.cloud.intensity[i]; col.setRGB(0.15 + v * 0.85, 0.15 + v * 0.85, 0.18 + v * 0.8); cc.setXYZ(slot, col.r, col.g, col.b);
     }
-    const offset = start % cap, first = Math.min(added, cap - offset);
+    const first = Math.min(written, cap - displayOffset);
     for (const attribute of [pos, cc]) {
-      attribute.addUpdateRange(offset * 3, first * 3);
-      if (added > first) attribute.addUpdateRange(0, Math.min(added - first, cap) * 3);
+      attribute.addUpdateRange(displayOffset * 3, first * 3);
+      if (written > first) attribute.addUpdateRange(0, (written - first) * 3);
       attribute.needsUpdate = true;
     }
-    cgeo.setDrawRange(0, Math.min(cap, f.cloud.count));
+    displayOffset = (displayOffset + written) % cap;
+    displayCount = Math.min(cap, displayCount + written);
+    cgeo.setDrawRange(0, displayCount);
   };
 
   function finish() {

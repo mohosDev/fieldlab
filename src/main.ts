@@ -20,7 +20,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 (THREE.BufferGeometry.prototype as any).computeBoundsTree = computeBoundsTree;
 
 // ---------- renderer & world ----------
-const settings = { quality: ls.getItem('fl.quality') ?? 'high', sens: +(ls.getItem('fl.sens') ?? 1) };
+const settings = { quality: ls.getItem('fl.quality') ?? 'med', sens: +(ls.getItem('fl.sens') ?? 1) };
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, settings.quality === 'high' ? 1.5 : 1));
@@ -249,7 +249,7 @@ $<HTMLInputElement>('setSens').value = String(settings.sens);
 $<HTMLInputElement>('setVol').value = String(sfx.settings.volume);
 $('setVol').oninput = (e) => { sfx.set({ volume: +(e.target as HTMLInputElement).value, muted: false }); paintSound(); };
 $('setVol').onchange = () => sfx.success();
-$('setQuality').onchange = (e) => { settings.quality = (e.target as HTMLSelectElement).value; ls.setItem('fl.quality', settings.quality); toast('هيتطبق بعد إعادة التحميل'); };
+$('setQuality').onchange = (e) => { ls.setItem('fl.quality', (e.target as HTMLSelectElement).value); toast('هيتطبق بعد إعادة التحميل'); };
 $('setSens').oninput = (e) => { settings.sens = +(e.target as HTMLInputElement).value; ls.setItem('fl.sens', String(settings.sens)); };
 $('retry').onclick = () => { ctx.mission = null; pickScenario = ''; go('newproject'); };
 
